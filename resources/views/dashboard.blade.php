@@ -150,6 +150,21 @@
                            class="flex-1 min-w-0 border-slate-300 rounded-lg text-sm uppercase font-mono font-semibold focus:border-emerald-500 focus:ring-emerald-500">
                     <button type="submit" class="shrink-0 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Verifikasi</button>
                 </form>
+
+                {{-- Scan QR pembeli dengan kamera: hanya mengisi kolom token, tidak submit otomatis --}}
+                <div class="mt-3" data-qr-scanner data-qr-target="qr_code_token">
+                    <button type="button" data-qr-start
+                            class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-700 text-sm font-semibold disabled:opacity-60">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/></svg>
+                        Scan dengan kamera
+                    </button>
+                    <div data-qr-area hidden class="rounded-lg border border-emerald-200 bg-white p-2">
+                        <div id="qr-reader" data-qr-reader class="w-full overflow-hidden rounded-md bg-slate-900"></div>
+                        <button type="button" data-qr-stop
+                                class="mt-2 w-full px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold">Tutup kamera</button>
+                    </div>
+                    <p data-qr-status hidden role="status" aria-live="polite" class="mt-2 text-xs font-medium text-slate-600"></p>
+                </div>
             </section>
 
             <!-- Janji COD -->

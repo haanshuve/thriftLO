@@ -160,4 +160,21 @@ class SellerDashboardTest extends TestCase
             ->assertSee('Navigasi bawah', false)
             ->assertSee('Toko Saya');
     }
+
+    public function test_qr_card_offers_camera_scan_without_auto_submit(): void
+    {
+        $this->actingAs($this->seller())->get('/dashboard')->assertOk()
+            ->assertSee('Verifikasi token QR')
+            ->assertSee('Scan dengan kamera')
+            ->assertSee('Tutup kamera')
+            ->assertSee('data-qr-scanner data-qr-target="qr_code_token"', false)
+            ->assertSee('id="qr-reader"', false)
+            ->assertSee('id="qr_code_token"', false)
+            // Kolom token dan tombol Verifikasi manual tetap ada
+            ->assertSee('name="qr_code_token"', false)
+            ->assertSee('Verifikasi</button>', false)
+            // html5-qrcode di-bundle lewat Vite, bukan CDN
+            ->assertDontSee('unpkg.com/html5-qrcode', false)
+            ->assertDontSee('cdn.jsdelivr.net/npm/html5-qrcode', false);
+    }
 }
