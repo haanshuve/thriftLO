@@ -150,8 +150,8 @@ class DoubleRequestSafetyTest extends TestCase
         $first = Order::sole();
         $second = Order::find($first->id); // dimuat saat masih Awaiting Shipment
 
-        $this->assertTrue($first->markShipped('jne', 'JNE0012345678'));
-        $this->assertFalse($second->markShipped('sicepat', 'SCP9999999999'));
+        $this->assertTrue($first->markShipped(['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678']));
+        $this->assertFalse($second->markShipped(['kurir' => 'sicepat', 'nomor_resi' => 'SCP9999999999']));
         $this->assertSame('Sold Out', $product->fresh()->status);
     }
 

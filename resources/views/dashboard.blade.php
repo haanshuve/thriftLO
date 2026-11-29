@@ -261,7 +261,11 @@
                                     @if($order->dikirim_at)
                                         <p class="text-xs text-slate-500 mt-0.5 break-words">
                                             📦 Dikirim {{ $order->dikirim_at->format('d M Y, H:i') }}
-                                            @if($order->nomor_resi)
+                                            @if($order->isInstant())
+                                                · {{ $order->kurirLabel() }}
+                                                @if($order->nomor_resi) · Resi <span class="font-mono font-semibold text-slate-700 break-all">{{ $order->nomor_resi }}</span>@endif
+                                                @if($order->trackingUrl()) · <a href="{{ $order->trackingUrl() }}" target="_blank" rel="noopener noreferrer nofollow" class="font-semibold text-emerald-700 hover:underline">tautan lacak</a>@endif
+                                            @elseif($order->nomor_resi)
                                                 · {{ $order->kurirLabel() }} · Resi <span class="font-mono font-semibold text-slate-700 break-all">{{ $order->nomor_resi }}</span>
                                             @else
                                                 · <span class="text-amber-700">belum ada nomor resi</span>
@@ -269,8 +273,8 @@
                                         </p>
                                         @if($order->trackingEditable())
                                             {{-- Koreksi resi selama pembeli belum konfirmasi terima; terbuka sendiri kalau koreksi barusan gagal --}}
-                                            <details class="mt-1 group" @if($errors->getBag('order' . $order->id)->any() || !$order->nomor_resi) open @endif>
-                                                <summary class="cursor-pointer text-xs font-semibold text-emerald-700 hover:underline">{{ $order->nomor_resi ? 'Koreksi resi' : 'Isi nomor resi' }}</summary>
+                                            <details class="mt-1 group" @if($errors->getBag('order' . $order->id)->any() || !$order->hasTrackingInfo()) open @endif>
+                                                <summary class="cursor-pointer text-xs font-semibold text-emerald-700 hover:underline">{{ $order->hasTrackingInfo() ? 'Koreksi resi' : 'Isi nomor resi' }}</summary>
                                                 @include('orders.partials.tracking-form', ['order' => $order, 'action' => route('order.tracking', $order), 'submitLabel' => 'Simpan resi', 'suffix' => 'edit'])
                                             </details>
                                         @endif

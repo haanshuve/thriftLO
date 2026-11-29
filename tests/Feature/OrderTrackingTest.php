@@ -311,4 +311,200 @@ class OrderTrackingTest extends TestCase
         $this->assertSame(1, Order::releaseOverdue());
         $this->assertSame(Order::RELEASED_AUTOMATICALLY, $order->fresh()->release_method);
     }
+
+    // --- Kurir instan (dalam Batam) ---
+
+    private function batamOrder(string $address = 'Perumahan Botania Garden Blok A1 No. 5, Batam Kota'): Order
+    {
+        $this->seller->update(['lokasi_lapak' => 'Batam Center']);
+        $product = Product::create([
+            'user_id' => $this->seller->id, 'title' => 'Tas Kanvas', 'price' => 90000, 'image_url' => 'products/barang.jpg',
+            'status' => 'Available', 'shipping_options' => [['courier' => 'Kurir instan', 'cost' => 15000]],
+        ]);
+        $this->actingAs($this->buyer)->post(route('order.store', $product), [
+            'idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => $address,
+        ]);
+
+        return Order::where('product_id', $product->id)->sole();
+    }
+
+    public function test_instant_courier_ships_without_resi_and_with_tracking_link(): void
+    {
+        $order = $this->batamOrder();
+
+        $this->ship($order, ['kurir' => 'instan', 'layanan_instan' => 'gosend', 'nomor_resi' => '', 'tautan_lacak' => ' https://gojek.link/gosend/abc123 '])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+
+        $order->refresh();
+        $this->assertSame(Order::SHIPPED, $order->status);
+        $this->assertSame('instan', $order->kurir);
+        $this->assertSame('gosend', $order->layanan_instan);
+        $this->assertNull($order->nomor_resi);
+        $this->assertSame('https://gojek.link/gosend/abc123', $order->tautan_lacak);
+        $this->assertNotNull($order->dikirim_at);
+        $this->assertNotNull($order->autoReleaseAt()); // escrow tetap berjalan dari waktu dikirim
+    }
+
+    public function test_instant_courier_tracking_link_is_optional(): void
+    {
+        $order = $this->batamOrder();
+
+        $this->ship($order, ['kurir' => 'instan', 'layanan_instan' => 'lalamove'])->assertSessionHasNoErrors();
+
+        $order->refresh();
+        $this->assertSame('lalamove', $order->layanan_instan);
+        $this->assertNull($order->tautan_lacak);
+        $this->assertNull($order->trackingUrl());
+    }
+
+    public function test_instant_courier_requires_a_service(): void
+    {
+        $order = $this->batamOrder();
+
+        $this->ship($order, ['kurir' => 'instan'])
+            ->assertSessionHasErrorsIn('order' . $order->id, ['layanan_instan' => 'Pilih layanan kurir instan yang dipakai (GoSend, Grab Express, dll.).']);
+        $this->assertFalse(session('errors')->getBag('order' . $order->id)->has('nomor_resi')); // resi tidak wajib
+
+        $this->ship($order, ['kurir' => 'instan', 'layanan_instan' => 'ojek-pangkalan'])
+            ->assertSessionHasErrorsIn('order' . $order->id, ['layanan_instan']);
+
+        $this->assertSame(Order::AWAITING_SHIPMENT, $order->fresh()->status);
+    }
+
+    #[DataProvider('invalidTrackingLinks')]
+    public function test_invalid_tracking_link_is_rejected(string $link, string $message): void
+    {
+        $order = $this->batamOrder();
+
+        $this->ship($order, ['kurir' => 'instan', 'layanan_instan' => 'grab', 'tautan_lacak' => $link])
+            ->assertSessionHasErrorsIn('order' . $order->id, ['tautan_lacak' => $message]);
+
+        $this->assertSame(Order::AWAITING_SHIPMENT, $order->fresh()->status);
+    }
+
+    public static function invalidTrackingLinks(): array
+    {
+        $scheme = 'Tautan lacak harus alamat web yang diawali http:// atau https://.';
+
+        return [
+            'bukan URL'      => ['lacak paketnya di aplikasi', $scheme],
+            'tanpa skema'    => ['grab.com/track/123', $scheme],
+            'javascript:'    => ['javascript:alert(1)', $scheme],
+            'nomor telepon'  => ['tel:+6281234567890', $scheme],
+            'ftp'            => ['ftp://example.com/file', $scheme],
+            'lebih dari 255' => ['https://example.com/' . str_repeat('a', 240), 'Tautan lacak maksimal 255 karakter.'],
+        ];
+    }
+
+    public function test_invalid_resi_is_still_rejected_for_instant_courier_when_filled(): void
+    {
+        $order = $this->batamOrder();
+
+        $this->ship($order, ['kurir' => 'instan', 'layanan_instan' => 'maxim', 'nomor_resi' => 'AB-1'])
+            ->assertSessionHasErrorsIn('order' . $order->id, ['nomor_resi']);
+    }
+
+    public function test_regular_courier_still_requires_resi_for_batam_orders(): void
+    {
+        $order = $this->batamOrder();
+
+        $this->ship($order, ['kurir' => 'jne', 'layanan_instan' => 'gosend', 'tautan_lacak' => 'https://gojek.link/x'])
+            ->assertSessionHasErrorsIn('order' . $order->id, ['nomor_resi' => 'Nomor resi wajib diisi.']);
+
+        $this->ship($order, ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678', 'layanan_instan' => 'gosend', 'tautan_lacak' => 'https://gojek.link/x'])
+            ->assertSessionHasNoErrors();
+
+        $order->refresh();
+        $this->assertNull($order->layanan_instan); // isian instan diabaikan untuk kurir biasa
+        $this->assertNull($order->tautan_lacak);
+    }
+
+    public function test_instant_courier_is_rejected_outside_batam(): void
+    {
+        $message = 'Kurir instan hanya untuk pengiriman dalam Batam (lapakmu di Batam dan alamat pembeli di Batam).';
+
+        // Penjual luar Batam (setUp) mengirim ke Pekanbaru
+        $outside = $this->order();
+        $this->ship($outside, ['kurir' => 'instan', 'layanan_instan' => 'gosend'])
+            ->assertSessionHasErrorsIn('order' . $outside->id, ['kurir' => $message]);
+
+        // Penjual Batam, tapi alamat pembeli di luar Batam
+        $toPekanbaru = $this->batamOrder('Jl. Sudirman No. 1, Pekanbaru');
+        $this->ship($toPekanbaru, ['kurir' => 'instan', 'layanan_instan' => 'gosend'])
+            ->assertSessionHasErrorsIn('order' . $toPekanbaru->id, ['kurir' => $message]);
+
+        $this->assertSame(Order::AWAITING_SHIPMENT, $toPekanbaru->fresh()->status);
+    }
+
+    public function test_instant_option_only_offered_for_batam_to_batam_orders(): void
+    {
+        $outside = $this->order();
+        $this->assertArrayNotHasKey('instan', $outside->kurirOptions());
+
+        $this->actingAs($this->seller)->get('/dashboard')->assertOk()
+            ->assertDontSee('Kurir instan (dalam kota)');
+
+        $inside = $this->batamOrder();
+        $this->assertArrayHasKey('instan', $inside->fresh()->kurirOptions());
+
+        $this->actingAs($this->seller)->get('/dashboard')->assertOk()
+            ->assertSee('<option value="instan"', false)
+            ->assertSee('Grab Express')
+            ->assertSee('name="tautan_lacak"', false);
+    }
+
+    public function test_switching_from_instant_to_regular_courier_clears_instant_fields(): void
+    {
+        $order = $this->batamOrder();
+        $this->ship($order, ['kurir' => 'instan', 'layanan_instan' => 'gosend', 'tautan_lacak' => 'https://gojek.link/abc']);
+
+        $this->correct($order, ['kurir' => 'jnt', 'nomor_resi' => 'JP1234567890'])->assertSessionHasNoErrors();
+
+        $order->refresh();
+        $this->assertSame('jnt', $order->kurir);
+        $this->assertNull($order->layanan_instan);
+        $this->assertNull($order->tautan_lacak);
+    }
+
+    public function test_buyer_sees_instant_service_and_open_tracking_button(): void
+    {
+        $order = $this->batamOrder();
+        $this->ship($order, ['kurir' => 'instan', 'layanan_instan' => 'grab', 'tautan_lacak' => 'https://grab.onelink.me/track/xyz']);
+        $this->flushSession();
+
+        $this->actingAs($this->buyer)->get(route('bookings.index'))->assertOk()
+            ->assertSee('Grab Express')
+            ->assertSee('Buka pelacakan')
+            ->assertSee('href="https://grab.onelink.me/track/xyz"', false)
+            ->assertSee('rel="noopener noreferrer nofollow"', false)
+            ->assertDontSee('Kurir instan dipesan penjual')
+            ->assertDontSee('Salin resi');
+    }
+
+    public function test_buyer_sees_instant_booked_message_without_link(): void
+    {
+        $order = $this->batamOrder();
+        $this->ship($order, ['kurir' => 'instan', 'layanan_instan' => 'maxim']);
+        $this->flushSession();
+
+        $this->actingAs($this->buyer)->get(route('bookings.index'))->assertOk()
+            ->assertSee('Maxim')
+            ->assertSee('Kurir instan dipesan penjual')
+            ->assertDontSee('Buka pelacakan');
+    }
+
+    public function test_unsafe_link_stored_directly_is_never_rendered(): void
+    {
+        $order = $this->batamOrder();
+        $this->ship($order, ['kurir' => 'instan', 'layanan_instan' => 'gosend']);
+        // Data rusak yang masuk DB tanpa lewat validasi tetap tidak jadi tautan
+        $order->refresh()->forceFill(['tautan_lacak' => 'javascript:alert(1)'])->save();
+        $this->flushSession();
+
+        $this->assertNull($order->fresh()->trackingUrl());
+        $this->actingAs($this->buyer)->get(route('bookings.index'))->assertOk()
+            ->assertDontSee('javascript:alert(1)', false)
+            ->assertSee('Kurir instan dipesan penjual');
+    }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\SellerLocation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -19,6 +20,9 @@ class Order extends Model
     // Nomor resi: huruf/angka saja, 6-30 karakter (disimpan huruf besar)
     public const RESI_PATTERN = '/^[A-Z0-9]{6,30}$/';
 
+    // Kurir instan dalam kota: resi tidak wajib, ganti layanan + tautan lacak opsional
+    public const KURIR_INSTAN = 'instan';
+
     public const STATUS_LABELS = [
         self::AWAITING_SHIPMENT => 'Menunggu Dikirim',
         self::SHIPPED           => 'Sudah Dikirim',
@@ -31,6 +35,8 @@ class Order extends Model
         'courier',
         'kurir',
         'nomor_resi',
+        'layanan_instan',
+        'tautan_lacak',
         'shipping_cost',
         'item_price',
         'total_price',
@@ -93,21 +99,82 @@ class Order extends Model
         return min((int) config('thriftlo.escrow.platform_fee'), $total);
     }
 
-    /** @return array<string, string> kunci kurir => label, untuk pilihan di form */
-    public static function kurirOptions(): array
+    /** @return array<string, string> kunci kurir => label; kurir instan hanya untuk pesanan dalam Batam */
+    public function kurirOptions(): array
     {
-        return array_map(fn ($kurir) => $kurir['label'], config('thriftlo.kurir'));
+        $options = array_map(fn ($kurir) => $kurir['label'], config('thriftlo.kurir'));
+
+        return $this->allowsInstantCourier() ? $options : array_diff_key($options, [self::KURIR_INSTAN => true]);
+    }
+
+    /** @return array<string, string> kunci layanan => label (GoSend, Grab Express, ...) */
+    public static function layananInstanOptions(): array
+    {
+        return config('thriftlo.kurir_instan');
+    }
+
+    // Kurir instan hanya masuk akal di dalam kota: penjual Batam mengirim ke alamat Batam.
+    // Alamat berupa teks bebas, jadi dicocokkan dengan nama kawasan Batam (SellerLocation::match).
+    public function allowsInstantCourier(): bool
+    {
+        return (bool) $this->product?->user?->isInBatam()
+            && SellerLocation::match($this->shipping_address) !== SellerLocation::OUTSIDE_BATAM;
+    }
+
+    public function isInstant(): bool
+    {
+        return $this->kurir === self::KURIR_INSTAN;
     }
 
     public function kurirLabel(): ?string
     {
-        return $this->kurir ? (config("thriftlo.kurir.{$this->kurir}.label") ?? $this->kurir) : null;
+        if (!$this->kurir) {
+            return null;
+        }
+
+        $label = config("thriftlo.kurir.{$this->kurir}.label") ?? $this->kurir;
+
+        return $this->isInstant() && $this->layananInstanLabel() ? "{$label} · {$this->layananInstanLabel()}" : $label;
     }
 
-    // Halaman lacak umum kurir (tanpa API); null untuk "Lainnya" atau pesanan lama tanpa resi
+    public function layananInstanLabel(): ?string
+    {
+        return $this->layanan_instan ? (config("thriftlo.kurir_instan.{$this->layanan_instan}") ?? $this->layanan_instan) : null;
+    }
+
+    // Halaman lacak umum kurir (tanpa API); untuk kurir instan tautan dari penjual. null kalau tidak ada.
     public function trackingUrl(): ?string
     {
+        if ($this->isInstant()) {
+            // Divalidasi http/https saat disimpan; dicek ulang supaya skema lain tidak pernah jadi tautan
+            return $this->tautan_lacak && preg_match('#^https?://#i', $this->tautan_lacak) ? $this->tautan_lacak : null;
+        }
+
         return $this->kurir ? config("thriftlo.kurir.{$this->kurir}.tracking_url") : null;
+    }
+
+    // Data pelacakan sudah lengkap: resi untuk kurir biasa, layanan untuk kurir instan
+    public function hasTrackingInfo(): bool
+    {
+        return $this->isInstant() ? $this->layanan_instan !== null : $this->nomor_resi !== null;
+    }
+
+    /**
+     * Rapikan isian pelacakan: kolom yang tidak dipakai jenis kurir ini dikosongkan
+     * (mis. tautan instan dibuang kalau penjual beralih ke JNE).
+     *
+     * @param  array{kurir: string, nomor_resi?: ?string, layanan_instan?: ?string, tautan_lacak?: ?string}  $tracking
+     */
+    private static function trackingAttributes(array $tracking): array
+    {
+        $instant = $tracking['kurir'] === self::KURIR_INSTAN;
+
+        return [
+            'kurir'          => $tracking['kurir'],
+            'nomor_resi'     => ($tracking['nomor_resi'] ?? null) ?: null,
+            'layanan_instan' => $instant ? $tracking['layanan_instan'] : null,
+            'tautan_lacak'   => $instant ? (($tracking['tautan_lacak'] ?? null) ?: null) : null,
+        ];
     }
 
     // Resi masih boleh dikoreksi penjual selama pembeli belum konfirmasi terima / dana belum cair
@@ -118,9 +185,9 @@ class Order extends Model
 
     // Penjual menandai dikirim beserta kurir dan nomor resi. Baris dikunci dan status dicek ulang
     // supaya klik ganda tidak menggeser dikirim_at (yang menentukan jadwal auto-release escrow).
-    public function markShipped(string $kurir, string $nomorResi): bool
+    public function markShipped(array $tracking): bool
     {
-        return DB::transaction(function () use ($kurir, $nomorResi) {
+        return DB::transaction(function () use ($tracking) {
             $locked = static::whereKey($this->id)->lockForUpdate()->first();
 
             if (!$locked || $locked->status !== self::AWAITING_SHIPMENT) {
@@ -130,8 +197,7 @@ class Order extends Model
             $locked->update([
                 'status'     => self::SHIPPED,
                 'dikirim_at' => now(),
-                'kurir'      => $kurir,
-                'nomor_resi' => $nomorResi,
+                ...self::trackingAttributes($tracking),
             ]);
             Product::whereKey($locked->product_id)->lockForUpdate()->first()?->update(['status' => 'Sold Out']);
 
@@ -142,16 +208,16 @@ class Order extends Model
     }
 
     // Koreksi kurir/resi. dikirim_at sengaja tidak diubah supaya jadwal auto-release tidak bergeser.
-    public function updateTracking(string $kurir, string $nomorResi): bool
+    public function updateTracking(array $tracking): bool
     {
-        return DB::transaction(function () use ($kurir, $nomorResi) {
+        return DB::transaction(function () use ($tracking) {
             $locked = static::whereKey($this->id)->lockForUpdate()->first();
 
             if (!$locked || !$locked->trackingEditable()) {
                 return false;
             }
 
-            $locked->update(['kurir' => $kurir, 'nomor_resi' => $nomorResi]);
+            $locked->update(self::trackingAttributes($tracking));
             $this->setRawAttributes($locked->getAttributes(), true);
 
             return true;

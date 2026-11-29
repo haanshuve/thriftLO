@@ -105,28 +105,33 @@ class OrderController extends Controller
     public function ship(Request $request, Order $order)
     {
         $this->authorizeSeller($order);
-        [$kurir, $resi] = $this->validateTracking($request, $order);
+        $tracking = $this->validateTracking($request, $order);
 
-        if (!$order->markShipped($kurir, $resi)) {
+        if (!$order->markShipped($tracking)) {
             return back()->with('error', 'Pesanan ini sudah ditandai dikirim.');
         }
 
-        return back()->with('success', 'Pesanan "' . $order->product->title . '" ditandai sudah dikirim dengan resi ' . $resi . '.');
+        return back()->with('success', 'Pesanan "' . $order->product->title . '" ditandai sudah dikirim' . $this->trackingSummary($order) . '.');
     }
 
     // Penjual mengoreksi kurir/resi selama pembeli belum konfirmasi terima
     public function updateTracking(Request $request, Order $order)
     {
         $this->authorizeSeller($order);
-        [$kurir, $resi] = $this->validateTracking($request, $order);
+        $tracking = $this->validateTracking($request, $order);
 
-        if (!$order->updateTracking($kurir, $resi)) {
+        if (!$order->updateTracking($tracking)) {
             return back()->with('error', $order->status === Order::AWAITING_SHIPMENT
                 ? 'Pesanan ini belum ditandai dikirim.'
                 : 'Resi tidak bisa diubah lagi karena pembeli sudah mengonfirmasi barang diterima.');
         }
 
-        return back()->with('success', 'Resi pesanan "' . $order->product->title . '" diperbarui menjadi ' . $resi . '.');
+        return back()->with('success', 'Info pengiriman pesanan "' . $order->product->title . '" diperbarui' . $this->trackingSummary($order) . '.');
+    }
+
+    private function trackingSummary(Order $order): string
+    {
+        return ' (' . $order->kurirLabel() . ($order->nomor_resi ? ', resi ' . $order->nomor_resi : '') . ')';
     }
 
     private function authorizeSeller(Order $order): void
@@ -134,23 +139,49 @@ class OrderController extends Controller
         abort_unless((int) $order->product->user_id === (int) Auth::id(), 403);
     }
 
-    /** @return array{0: string, 1: string} kurir dan nomor resi yang sudah dirapikan (huruf besar) */
+    /**
+     * Kurir biasa: resi wajib. Kurir instan (hanya dalam Batam): resi opsional, layanan wajib,
+     * tautan lacak opsional http/https. Nomor telepon driver tidak pernah diminta atau disimpan.
+     *
+     * @return array{kurir: string, nomor_resi: ?string, layanan_instan: ?string, tautan_lacak: ?string}
+     */
     private function validateTracking(Request $request, Order $order): array
     {
-        $request->merge(['nomor_resi' => strtoupper(trim((string) $request->input('nomor_resi')))]);
+        $resi = strtoupper(trim((string) $request->input('nomor_resi')));
+        $request->merge([
+            'nomor_resi'   => $resi === '' ? null : $resi,
+            'tautan_lacak' => trim((string) $request->input('tautan_lacak')) ?: null,
+        ]);
+        $instant = $request->input('kurir') === Order::KURIR_INSTAN;
 
         // Error bag per pesanan supaya pesan muncul di kartu pesanan yang benar
         $data = $request->validateWithBag('order' . $order->id, [
-            'kurir'      => ['required', 'string', Rule::in(array_keys(Order::kurirOptions()))],
-            'nomor_resi' => ['required', 'string', 'regex:' . Order::RESI_PATTERN],
+            'kurir'          => ['required', 'string', Rule::in(array_keys(config('thriftlo.kurir'))),
+                function ($attribute, $value, $fail) use ($order) {
+                    if ($value === Order::KURIR_INSTAN && !$order->allowsInstantCourier()) {
+                        $fail('Kurir instan hanya untuk pengiriman dalam Batam (lapakmu di Batam dan alamat pembeli di Batam).');
+                    }
+                }],
+            'nomor_resi'     => [$instant ? 'nullable' : 'required', 'string', 'regex:' . Order::RESI_PATTERN],
+            'layanan_instan' => ['exclude_unless:kurir,' . Order::KURIR_INSTAN, 'required', 'string', Rule::in(array_keys(Order::layananInstanOptions()))],
+            'tautan_lacak'   => ['exclude_unless:kurir,' . Order::KURIR_INSTAN, 'nullable', 'string', 'max:255', 'url:http,https'],
         ], [
-            'kurir.required'      => 'Pilih kurir yang dipakai untuk mengirim.',
-            'kurir.in'            => 'Pilih kurir dari daftar yang tersedia.',
-            'nomor_resi.required' => 'Nomor resi wajib diisi.',
-            'nomor_resi.regex'    => 'Nomor resi harus 6-30 karakter berupa huruf dan angka saja, tanpa spasi atau tanda baca.',
+            'kurir.required'          => 'Pilih kurir yang dipakai untuk mengirim.',
+            'kurir.in'                => 'Pilih kurir dari daftar yang tersedia.',
+            'nomor_resi.required'     => 'Nomor resi wajib diisi.',
+            'nomor_resi.regex'        => 'Nomor resi harus 6-30 karakter berupa huruf dan angka saja, tanpa spasi atau tanda baca.',
+            'layanan_instan.required' => 'Pilih layanan kurir instan yang dipakai (GoSend, Grab Express, dll.).',
+            'layanan_instan.in'       => 'Pilih layanan kurir instan dari daftar yang tersedia.',
+            'tautan_lacak.url'        => 'Tautan lacak harus alamat web yang diawali http:// atau https://.',
+            'tautan_lacak.max'        => 'Tautan lacak maksimal 255 karakter.',
         ]);
 
-        return [$data['kurir'], $data['nomor_resi']];
+        return [
+            'kurir'          => $data['kurir'],
+            'nomor_resi'     => $data['nomor_resi'] ?? null,
+            'layanan_instan' => $data['layanan_instan'] ?? null,
+            'tautan_lacak'   => $data['tautan_lacak'] ?? null,
+        ];
     }
 
     // Pembeli konfirmasi barang diterima: dana escrow cair ke penjual (dipotong komisi platform)

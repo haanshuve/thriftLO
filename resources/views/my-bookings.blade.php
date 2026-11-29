@@ -85,7 +85,26 @@
                         @if($order->dikirim_at)
                             <!-- Info resi: salin lalu lacak di situs kurir -->
                             <div class="mx-4 mb-3 rounded-lg border border-slate-200 px-3 py-2.5 text-xs text-slate-600 space-y-1.5 min-w-0">
-                                @if($order->nomor_resi)
+                                @if($order->isInstant())
+                                    {{-- Kurir instan dalam Batam: nama layanan + tautan lacak dari penjual (tanpa nomor telepon driver) --}}
+                                    <p class="break-words">Kurir: <span class="font-semibold text-slate-800">{{ $order->layananInstanLabel() ?? 'Kurir instan' }}</span> <span class="text-slate-400">(kurir instan dalam kota)</span> · Dikirim {{ $order->dikirim_at->format('d M Y, H:i') }}</p>
+                                    @if($order->nomor_resi)
+                                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                            <span>Nomor resi:</span>
+                                            <span class="font-mono text-sm font-bold tracking-wide text-slate-900 break-all">{{ $order->nomor_resi }}</span>
+                                            <button type="button" data-token="{{ $order->nomor_resi }}" data-label="Salin resi" onclick="copyToken(this)"
+                                                    class="shrink-0 px-2.5 py-1 rounded-md border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">Salin resi</button>
+                                        </div>
+                                    @endif
+                                    @if($order->trackingUrl())
+                                        <a href="{{ $order->trackingUrl() }}" target="_blank" rel="noopener noreferrer nofollow"
+                                           class="flex items-center justify-center gap-1 w-full sm:w-auto sm:inline-flex h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
+                                            Buka pelacakan <span aria-hidden="true">↗</span>
+                                        </a>
+                                    @else
+                                        <p class="font-semibold text-slate-700">🛵 Kurir instan dipesan penjual</p>
+                                    @endif
+                                @elseif($order->nomor_resi)
                                     <p>Kurir: <span class="font-semibold text-slate-800">{{ $order->kurirLabel() }}</span> · Dikirim {{ $order->dikirim_at->format('d M Y, H:i') }}</p>
                                     <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                                         <span>Nomor resi:</span>

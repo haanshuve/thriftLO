@@ -78,6 +78,18 @@ return [
         'anteraja' => ['label' => 'AnterAja', 'tracking_url' => 'https://anteraja.id/tracking'],
         'pos'      => ['label' => 'Pos Indonesia', 'tracking_url' => 'https://www.posindonesia.co.id/id/tracking'],
         'lainnya'  => ['label' => 'Lainnya', 'tracking_url' => null],
+        // Hanya untuk penjual Batam ke alamat Batam. Resi tidak wajib; penjual boleh mengisi tautan
+        // lacak dari aplikasi (lihat kurir_instan). Nomor telepon driver sengaja tidak disimpan.
+        'instan'   => ['label' => 'Kurir instan (dalam kota)', 'tracking_url' => null],
+    ],
+
+    // Layanan kurir instan (orders.layanan_instan), wajib dipilih kalau kurir = instan
+    'kurir_instan' => [
+        'gosend'   => 'GoSend',
+        'grab'     => 'Grab Express',
+        'lalamove' => 'Lalamove',
+        'maxim'    => 'Maxim',
+        'lainnya'  => 'Lainnya',
     ],
 
     /*
