@@ -2,6 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+    /* Mode gelap: kontrol form bawaan (@tailwindcss/forms memberi latar putih) ikut gelap.
+       Di layer base supaya class utilitas di masing-masing input tetap menang. */
+    .dark input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color])),
+    .dark select,
+    .dark textarea {
+        background-color: theme('colors.slate.900');
+        border-color: theme('colors.slate.600');
+        color: theme('colors.slate.100');
+    }
+    .dark input::placeholder,
+    .dark textarea::placeholder {
+        color: theme('colors.slate.400');
+    }
+    .dark [type=checkbox]:not(:checked),
+    .dark [type=radio]:not(:checked) {
+        background-color: theme('colors.slate.900');
+        border-color: theme('colors.slate.500');
+    }
+    .dark input[type=file] {
+        color: theme('colors.slate.300');
+    }
+    /* Opsi <select> memakai warna sistem; pastikan terbaca di tema gelap */
+    .dark option {
+        background-color: theme('colors.slate.900');
+        color: theme('colors.slate.100');
+    }
+}
+
 @layer utilities {
     /* Baris geser horizontal (mis. chip kategori) tanpa scrollbar yang terlihat */
     .no-scrollbar {

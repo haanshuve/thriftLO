@@ -193,8 +193,8 @@ class AnalyticsTest extends TestCase
             ->getContent();
 
         // Tingkat pembatalan naik = buruk (merah); nilai transaksi naik = baik (hijau)
-        $this->assertMatchesRegularExpression('/data-kpi="cancelRate".*?bg-rose-50 text-rose-700/s', $html);
-        $this->assertMatchesRegularExpression('/data-kpi="gmv".*?bg-emerald-50 text-emerald-700/s', $html);
+        $this->assertMatchesRegularExpression('/data-kpi="cancelRate".*?bg-rose-50 (?:dark:\S+ )*text-rose-700/s', $html);
+        $this->assertMatchesRegularExpression('/data-kpi="gmv".*?bg-emerald-50 (?:dark:\S+ )*text-emerald-700/s', $html);
     }
 
     // ---------------------------------------------------------------- Filter tanggal

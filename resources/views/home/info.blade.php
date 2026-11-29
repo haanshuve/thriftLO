@@ -6,21 +6,21 @@
 @endphp
 
 <section aria-labelledby="judulCaraKerja">
-    <h2 id="judulCaraKerja" class="text-base sm:text-lg font-bold text-slate-900 mb-3">Cara kerja thriftLO</h2>
+    <h2 id="judulCaraKerja" class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 mb-3">Cara kerja thriftLO</h2>
     <ol class="grid sm:grid-cols-3 gap-3">
         @foreach([
             ['Cari dan chat', 'Temukan barang lewat pencarian, kategori, atau merek. Tanya kondisi barang langsung ke penjual lewat chat.', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z'],
             ['Booking atau Checkout', 'Di Batam? Booking COD lalu ketemuan. Di luar Batam? Checkout dan pilih kurir, uangmu ditahan aman lewat escrow.', 'M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2V4Zm4 5h6m-6 4h6'],
             ['Terima barang dan konfirmasi', 'Saat COD, tunjukkan token QR ke penjual. Untuk pesanan Kirim, konfirmasi barang diterima supaya dana diteruskan.', 'M20 7 9 18l-5-5'],
         ] as $i => [$title, $text, $icon])
-            <li class="relative rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-200/70">
+            <li class="relative rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 p-4 shadow-sm shadow-slate-200/70">
                 <div class="flex items-center gap-3">
-                    <span class="w-10 h-10 shrink-0 rounded-full bg-emerald-600 text-white flex items-center justify-center" aria-hidden="true">
+                    <span class="w-10 h-10 shrink-0 rounded-full bg-emerald-700 text-white flex items-center justify-center" aria-hidden="true">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="{{ $icon }}"/></svg>
                     </span>
-                    <h3 class="font-semibold text-slate-900"><span class="text-emerald-700">{{ $i + 1 }}.</span> {{ $title }}</h3>
+                    <h3 class="font-semibold text-slate-900 dark:text-slate-100"><span class="text-emerald-700 dark:text-emerald-300">{{ $i + 1 }}.</span> {{ $title }}</h3>
                 </div>
-                <p class="mt-2 text-sm text-slate-600">{{ $text }}</p>
+                <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">{{ $text }}</p>
             </li>
         @endforeach
     </ol>

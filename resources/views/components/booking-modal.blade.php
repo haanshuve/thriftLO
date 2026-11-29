@@ -13,7 +13,7 @@
     $simulatedPayment = app(\App\Payments\BookingFeeGateway::class)->isSimulation();
     // Mode simulasi: QR ini contoh, bukan kode QRIS merchant sungguhan
     $qrisSvg = $simulatedPayment ? \App\Support\QrCode::svg('THRIFTLO-QRIS-SIMULASI;BIAYA-BOOKING=' . $bookingFee, 180) : null;
-    $input = 'w-full border-slate-300 rounded-lg text-sm focus:border-emerald-500 focus:ring-emerald-500';
+    $input = 'w-full border-slate-300 dark:border-slate-600 rounded-lg text-sm focus:border-emerald-500 focus:ring-emerald-500';
     $codPoint = config('thriftlo.cod_point');
     $noteMax = (int) $codPoint['meeting_note_max'];
     $bookingErrors = $errors->booking;
@@ -21,7 +21,7 @@
 
 @if($bookingErrors->any())
     <!-- Booking ditolak server (mis. titik di luar Batam atau terlalu jauh): popup sudah tertutup setelah redirect -->
-    <div id="bookingErrorBanner" class="fixed top-20 inset-x-4 sm:inset-x-auto sm:right-6 sm:w-96 z-50 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 shadow-lg" role="alert">
+    <div id="bookingErrorBanner" class="fixed top-20 inset-x-4 sm:inset-x-auto sm:right-6 sm:w-96 z-50 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-300 shadow-lg" role="alert">
         <div class="flex items-start gap-3">
             <div class="flex-1">
                 <p class="font-semibold">Booking COD belum dibuat:</p>
@@ -31,7 +31,7 @@
                     @endforeach
                 </ul>
             </div>
-            <button type="button" onclick="this.closest('[role=alert]').remove()" class="w-7 h-7 shrink-0 rounded-lg text-rose-400 hover:bg-rose-100 text-lg" aria-label="Tutup pesan">&times;</button>
+            <button type="button" onclick="this.closest('[role=alert]').remove()" class="w-7 h-7 shrink-0 rounded-lg text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-lg" aria-label="Tutup pesan">&times;</button>
         </div>
     </div>
 @endif
@@ -40,19 +40,19 @@
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 
 <div id="bookingModal" class="fixed inset-0 bg-slate-900/60 hidden items-end sm:items-center justify-center z-50 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="bookingTitle">
-    <div class="animate-fade-up bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 shadow-xl max-h-[92vh] overflow-y-auto">
+    <div class="animate-fade-up bg-white dark:bg-slate-900 w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 shadow-xl max-h-[92vh] overflow-y-auto">
         <div class="flex justify-between items-start gap-3 mb-3">
             <div>
-                <h3 id="bookingTitle" class="text-base font-bold text-slate-900">Booking COD</h3>
-                <p id="bookingSubtitle" class="text-sm text-slate-500 mt-0.5">Pilih titik ketemuan yang adil buat kamu dan penjual.</p>
+                <h3 id="bookingTitle" class="text-base font-bold text-slate-900 dark:text-slate-100">Booking COD</h3>
+                <p id="bookingSubtitle" class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Pilih titik ketemuan yang adil buat kamu dan penjual.</p>
             </div>
-            <button type="button" onclick="closeBookingModal()" class="w-8 h-8 shrink-0 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 text-xl transition" aria-label="Tutup">&times;</button>
+            <button type="button" onclick="closeBookingModal()" class="w-8 h-8 shrink-0 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-400 text-xl transition" aria-label="Tutup">&times;</button>
         </div>
 
         <!-- Penanda tahap -->
         <ol class="mb-4 grid grid-cols-3 gap-1.5 text-[11px] font-semibold text-center" aria-label="Tahap booking">
             @foreach(['Jadwal', 'Ringkasan', 'Bayar QRIS'] as $i => $label)
-                <li data-step-indicator="{{ $i + 1 }}" class="rounded-full py-1 bg-slate-100 text-slate-500">{{ $i + 1 }}. {{ $label }}</li>
+                <li data-step-indicator="{{ $i + 1 }}" class="rounded-full py-1 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">{{ $i + 1 }}. {{ $label }}</li>
             @endforeach
         </ol>
 
@@ -74,50 +74,50 @@
             <!-- Tahap 1: titik ketemuan & jadwal -->
             <div data-step="1" class="space-y-3">
                 <div>
-                    <label for="modalProductName" class="block text-sm font-semibold text-slate-700 mb-1">Barang</label>
-                    <input type="text" id="modalProductName" disabled class="w-full bg-slate-100 border-slate-200 rounded-lg text-sm font-semibold text-emerald-800">
+                    <label for="modalProductName" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Barang</label>
+                    <input type="text" id="modalProductName" disabled class="w-full bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg text-sm font-semibold text-emerald-800 dark:text-emerald-300">
                 </div>
 
                 <!-- Saran tempat COD yang adil (App\Support\CodSpots lewat product.codSuggestions) -->
                 <div>
-                    <p class="block text-sm font-semibold text-slate-700 mb-1">Saran tempat ketemuan</p>
-                    <p id="meetingTooFar" class="hidden mb-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700" role="alert"></p>
+                    <p class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Saran tempat ketemuan</p>
+                    <p id="meetingTooFar" class="hidden mb-2 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-sm font-semibold text-rose-700 dark:text-rose-300" role="alert"></p>
                     <div id="meetingSuggestions" class="space-y-1.5" role="group" aria-label="Saran tempat ketemuan"></div>
-                    <p id="suggestionStatus" class="mt-1.5 text-xs text-slate-500" aria-live="polite"></p>
+                    <p id="suggestionStatus" class="mt-1.5 text-xs text-slate-500 dark:text-slate-400" aria-live="polite"></p>
                 </div>
 
                 <div>
-                    <p class="block text-sm font-semibold text-slate-700 mb-1" id="meetingMapLabel">Titik ketemuan</p>
-                    <div id="meetingMap" class="h-56 w-full rounded-lg border border-slate-200 bg-slate-100 z-0"
+                    <p class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1" id="meetingMapLabel">Titik ketemuan</p>
+                    <div id="meetingMap" class="h-56 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 z-0"
                          role="application" aria-labelledby="meetingMapLabel" aria-describedby="meetingMapHint"></div>
-                    <p id="meetingMapHint" class="text-xs text-slate-500 mt-1">
+                    <p id="meetingMapHint" class="text-xs text-slate-500 dark:text-slate-400 mt-1">
                         Geser pin atau ketuk peta.
                         <span id="meetingLegendSeller">🟠 lokasi acuan penjual</span>
                         <span id="meetingLegendBuyer" class="hidden">· 🔵 lokasimu</span>
                     </p>
                     <div class="mt-2 grid grid-cols-3 gap-1.5">
-                        <button type="button" id="btnUseMyLocation" class="h-9 px-2 rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-[11px] sm:text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed">📍 Gunakan lokasi saya</button>
-                        <button type="button" id="btnMidpoint" disabled title="Aktif setelah lokasimu dan lokasi acuan penjual diketahui" class="h-9 px-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11px] sm:text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed">⚖️ Titik tengah</button>
-                        <button type="button" id="btnSellerPoint" disabled class="h-9 px-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11px] sm:text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed">🏬 Pakai lokasi acuan penjual</button>
+                        <button type="button" id="btnUseMyLocation" class="h-9 px-2 rounded-lg border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-[11px] sm:text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed">📍 Gunakan lokasi saya</button>
+                        <button type="button" id="btnMidpoint" disabled title="Aktif setelah lokasimu dan lokasi acuan penjual diketahui" class="h-9 px-2 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-[11px] sm:text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed">⚖️ Titik tengah</button>
+                        <button type="button" id="btnSellerPoint" disabled class="h-9 px-2 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-[11px] sm:text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed">🏬 Pakai lokasi acuan penjual</button>
                     </div>
-                    <p id="meetingDistance" class="mt-2 text-xs font-semibold text-slate-700 tabular-nums" aria-live="polite"></p>
-                    <p id="meetingFairness" class="mt-1 hidden rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status"></p>
-                    <p id="meetingError" class="mt-1 hidden text-xs font-semibold text-rose-600" role="alert"></p>
+                    <p id="meetingDistance" class="mt-2 text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums" aria-live="polite"></p>
+                    <p id="meetingFairness" class="mt-1 hidden rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-900 dark:text-amber-200" role="status"></p>
+                    <p id="meetingError" class="mt-1 hidden text-xs font-semibold text-rose-600 dark:text-rose-400" role="alert"></p>
                 </div>
 
                 <div>
                     <div class="flex items-baseline justify-between gap-2 mb-1">
-                        <label for="lokasi_cod" class="block text-sm font-semibold text-slate-700">Keterangan tempat</label>
-                        <span id="lokasiCodCounter" class="text-xs text-slate-500 tabular-nums" aria-live="polite">0/{{ $noteMax }}</span>
+                        <label for="lokasi_cod" class="block text-sm font-semibold text-slate-700 dark:text-slate-300">Keterangan tempat</label>
+                        <span id="lokasiCodCounter" class="text-xs text-slate-500 dark:text-slate-400 tabular-nums" aria-live="polite">0/{{ $noteMax }}</span>
                     </div>
                     <input type="text" id="lokasi_cod" name="lokasi_cod" maxlength="{{ $noteMax }}" placeholder="Depan Mega Mall" required
                            aria-describedby="lokasiCodCounter" class="{{ $input }}">
                 </div>
                 <div>
-                    <label for="waktu_cod" class="block text-sm font-semibold text-slate-700 mb-1">Kapan?</label>
+                    <label for="waktu_cod" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Kapan?</label>
                     <input type="datetime-local" id="waktu_cod" name="waktu_cod" required class="{{ $input }}">
                 </div>
-                <button type="button" id="btnToSummary" onclick="goToBookingStep(2)" class="w-full disabled:opacity-50 disabled:cursor-not-allowed bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg text-sm transition active:scale-[0.98] motion-reduce:transform-none">
+                <button type="button" id="btnToSummary" onclick="goToBookingStep(2)" class="w-full disabled:opacity-50 disabled:cursor-not-allowed bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2.5 rounded-lg text-sm transition active:scale-[0.98] motion-reduce:transform-none">
                     Lanjut ke ringkasan
                 </button>
             </div>
@@ -126,29 +126,29 @@
             <div data-step="2" class="hidden space-y-3">
                 <x-cod-point-map id="summaryMap" :lat="$codPoint['center']['lat']" :lng="$codPoint['center']['lng']" label="" compact />
 
-                <dl class="rounded-xl border border-slate-200 divide-y divide-slate-100 text-sm">
-                    <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500">Barang</dt><dd id="summaryProduct" class="font-semibold text-slate-900 text-right"></dd></div>
-                    <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500">Tempat</dt><dd id="summaryLocation" class="text-slate-800 text-right break-words"></dd></div>
-                    <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500">Koordinat</dt><dd id="summaryCoords" class="text-slate-800 text-right font-mono text-xs"></dd></div>
-                    <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500">Jarak</dt><dd id="summaryDistance" class="text-slate-800 text-right tabular-nums"></dd></div>
-                    <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500">Jadwal</dt><dd id="summarySchedule" class="text-slate-800 text-right"></dd></div>
-                    <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500">Harga barang <span class="block text-[11px]">dibayar saat COD</span></dt><dd id="summaryPrice" class="text-slate-800 tabular-nums text-right"></dd></div>
-                    <div class="flex justify-between gap-3 px-3 py-2 bg-emerald-50/60"><dt class="font-semibold text-slate-800">Bayar sekarang <span class="block text-[11px] font-normal text-slate-500">biaya booking via QRIS</span></dt><dd class="font-bold text-emerald-700 tabular-nums">{{ $rupiahFee }}</dd></div>
+                <dl class="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                    <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500 dark:text-slate-400">Barang</dt><dd id="summaryProduct" class="font-semibold text-slate-900 dark:text-slate-100 text-right"></dd></div>
+                    <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500 dark:text-slate-400">Tempat</dt><dd id="summaryLocation" class="text-slate-800 dark:text-slate-200 text-right break-words"></dd></div>
+                    <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500 dark:text-slate-400">Koordinat</dt><dd id="summaryCoords" class="text-slate-800 dark:text-slate-200 text-right font-mono text-xs"></dd></div>
+                    <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500 dark:text-slate-400">Jarak</dt><dd id="summaryDistance" class="text-slate-800 dark:text-slate-200 text-right tabular-nums"></dd></div>
+                    <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500 dark:text-slate-400">Jadwal</dt><dd id="summarySchedule" class="text-slate-800 dark:text-slate-200 text-right"></dd></div>
+                    <div class="flex justify-between gap-3 px-3 py-2"><dt class="text-slate-500 dark:text-slate-400">Harga barang <span class="block text-[11px]">dibayar saat COD</span></dt><dd id="summaryPrice" class="text-slate-800 dark:text-slate-200 tabular-nums text-right"></dd></div>
+                    <div class="flex justify-between gap-3 px-3 py-2 bg-emerald-50/60 dark:bg-emerald-950/40"><dt class="font-semibold text-slate-800 dark:text-slate-200">Bayar sekarang <span class="block text-[11px] font-normal text-slate-500 dark:text-slate-400">biaya booking via QRIS</span></dt><dd class="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">{{ $rupiahFee }}</dd></div>
                 </dl>
 
-                <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900" role="note">
+                <div class="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200" role="note">
                     <p class="font-semibold">⚠️ Biaya booking {{ $rupiahFee }} tidak dapat dikembalikan dan menjadi milik platform.</p>
                     <p class="mt-0.5">Biaya ini menahan barang khusus untukmu sampai jadwal COD. Biaya tetap tidak dikembalikan dalam kondisi apa pun, termasuk bila kamu atau penjual membatalkan, atau penjual tidak hadir.</p>
                 </div>
 
-                <p class="text-xs text-slate-500">Belum ada biaya yang ditarik. Kamu masih bisa membatalkan di tahap ini tanpa dikenai apa pun.</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Belum ada biaya yang ditarik. Kamu masih bisa membatalkan di tahap ini tanpa dikenai apa pun.</p>
 
                 <div class="flex gap-2">
-                    <button type="button" onclick="goToBookingStep(1)" class="flex-1 h-10 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold">Kembali</button>
+                    <button type="button" onclick="goToBookingStep(1)" class="flex-1 h-10 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-sm font-semibold">Kembali</button>
                     @if($simulatedPayment)
-                        <button type="button" onclick="goToBookingStep(3)" class="flex-[2] h-10 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Bayar {{ $rupiahFee }} via QRIS</button>
+                        <button type="button" onclick="goToBookingStep(3)" class="flex-[2] h-10 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold">Bayar {{ $rupiahFee }} via QRIS</button>
                     @else
-                        <button type="submit" id="bookingSubmit" class="flex-[2] h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-70 disabled:cursor-wait">Bayar {{ $rupiahFee }} via QRIS</button>
+                        <button type="submit" id="bookingSubmit" class="flex-[2] h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold disabled:opacity-70 disabled:cursor-wait">Bayar {{ $rupiahFee }} via QRIS</button>
                     @endif
                 </div>
             </div>
@@ -156,21 +156,21 @@
             @if($simulatedPayment)
             <!-- Tahap 3: bayar QRIS (simulasi) -->
             <div data-step="3" class="hidden space-y-3 text-center">
-                <p class="text-sm text-slate-600">Pindai QRIS ini dengan e-wallet atau mobile banking.</p>
-                <div class="mx-auto w-44 h-44 p-2 bg-white border border-slate-200 rounded-xl [&>svg]:w-full [&>svg]:h-full" role="img" aria-label="Kode QRIS biaya booking">
+                <p class="text-sm text-slate-600 dark:text-slate-400">Pindai QRIS ini dengan e-wallet atau mobile banking.</p>
+                <div class="mx-auto w-44 h-44 p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl [&>svg]:w-full [&>svg]:h-full" role="img" aria-label="Kode QRIS biaya booking">
                     {!! $qrisSvg !!}
                 </div>
-                <p class="text-2xl font-black text-slate-900 tabular-nums">{{ $rupiahFee }}</p>
-                <p class="text-xs text-slate-500">Biaya booking COD · thriftLO</p>
-                <p class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-500">Mode demo: pembayaran disimulasikan, tidak ada uang yang benar-benar ditarik.</p>
+                <p class="text-2xl font-black text-slate-900 dark:text-slate-100 tabular-nums">{{ $rupiahFee }}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Biaya booking COD · thriftLO</p>
+                <p class="rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">Mode demo: pembayaran disimulasikan, tidak ada uang yang benar-benar ditarik.</p>
 
-                <button type="submit" id="bookingSubmit" class="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg text-sm transition active:scale-[0.98] disabled:opacity-70 disabled:cursor-wait motion-reduce:transform-none">
+                <button type="submit" id="bookingSubmit" class="w-full inline-flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2.5 rounded-lg text-sm transition active:scale-[0.98] disabled:opacity-70 disabled:cursor-wait motion-reduce:transform-none">
                     Saya sudah bayar
                 </button>
-                <button type="button" onclick="closeBookingModal()" class="w-full h-10 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold">
+                <button type="button" onclick="closeBookingModal()" class="w-full h-10 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-sm font-semibold">
                     Batalkan pembayaran
                 </button>
-                <p class="text-xs text-slate-500">Membatalkan sebelum membayar tidak dikenai biaya apa pun.</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Membatalkan sebelum membayar tidak dikenai biaya apa pun.</p>
             </div>
             @endif
         </form>
@@ -290,7 +290,9 @@
                 card.setAttribute('aria-pressed', active ? 'true' : 'false');
                 card.classList.toggle('border-emerald-600', active);
                 card.classList.toggle('bg-emerald-50', active);
+                card.classList.toggle('dark:bg-emerald-950/40', active);
                 card.classList.toggle('border-slate-200', !active);
+                card.classList.toggle('dark:border-slate-700', !active);
             });
 
             el('btnMidpoint').disabled = !(seller && buyer) || far;
@@ -366,12 +368,12 @@
                 const card = document.createElement('button');
                 card.type = 'button';
                 card.dataset.spotName = s.name;
-                card.className = 'w-full text-left rounded-lg border-2 border-slate-200 px-3 py-2 hover:border-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition';
+                card.className = 'w-full text-left rounded-lg border-2 border-slate-200 dark:border-slate-700 px-3 py-2 hover:border-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition';
                 const title = document.createElement('span');
-                title.className = 'block text-sm font-semibold text-slate-900';
+                title.className = 'block text-sm font-semibold text-slate-900 dark:text-slate-100';
                 title.textContent = (i === 0 && data.mode === 'fair' ? '⭐ ' : '') + s.name;
                 const info = document.createElement('span');
-                info.className = 'block text-xs text-slate-600 tabular-nums';
+                info.className = 'block text-xs text-slate-600 dark:text-slate-400 tabular-nums';
                 info.textContent = cardText(s) + (s.diff_km !== null ? ' · selisih ' + s.diff_km.toFixed(1) + ' km' : '');
                 card.append(title, info);
                 card.addEventListener('click', () => { touched = true; choose(s); });
@@ -550,6 +552,7 @@
         const length = [...input.value].length;
         counter.textContent = length + '/' + input.maxLength;
         counter.classList.toggle('text-rose-600', length >= input.maxLength);
+        counter.classList.toggle('dark:text-rose-400', length >= input.maxLength);
         counter.classList.toggle('font-semibold', length >= input.maxLength);
     }
     document.getElementById('lokasi_cod').addEventListener('input', updateLokasiCodCounter);
@@ -582,7 +585,7 @@
         document.querySelectorAll('#bookingForm [data-step]').forEach(el => el.classList.toggle('hidden', Number(el.dataset.step) !== step));
         document.querySelectorAll('[data-step-indicator]').forEach(el => {
             const n = Number(el.dataset.stepIndicator);
-            el.className = 'rounded-full py-1 ' + (n === step ? 'bg-emerald-600 text-white' : n < step ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500');
+            el.className = 'rounded-full py-1 ' + (n === step ? 'bg-emerald-700 text-white' : n < step ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400');
         });
         document.getElementById('bookingSubtitle').textContent = bookingSubtitles[step];
     }

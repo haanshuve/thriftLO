@@ -1,7 +1,7 @@
 @props(['title', 'illustration' => 'box'])
 
 {{-- Empty state ramah: ilustrasi + judul + pesan + aksi opsional (slot "actions") --}}
-<div {{ $attributes->merge(['class' => 'flex flex-col items-center text-center px-6 py-12 sm:py-16 rounded-2xl bg-gradient-to-b from-emerald-50/80 to-white border border-emerald-100 animate-fade-up']) }}>
+<div {{ $attributes->merge(['class' => 'flex flex-col items-center text-center px-6 py-12 sm:py-16 rounded-2xl bg-gradient-to-b from-emerald-50/80 dark:from-emerald-950 to-white dark:to-slate-900 border border-emerald-100 dark:border-emerald-900 animate-fade-up']) }}>
     @switch($illustration)
         @case('search')
             <svg viewBox="0 0 160 120" class="w-36 h-28" aria-hidden="true">
@@ -36,8 +36,8 @@
             </svg>
     @endswitch
 
-    <h3 class="mt-4 text-base sm:text-lg font-bold text-slate-900">{{ $title }}</h3>
-    <p class="mt-1 text-sm text-slate-600 max-w-sm">{{ $slot }}</p>
+    <h3 class="mt-4 text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">{{ $title }}</h3>
+    <p class="mt-1 text-sm text-slate-600 dark:text-slate-400 max-w-sm">{{ $slot }}</p>
 
     @isset($actions)
         <div class="mt-5 flex flex-wrap justify-center gap-2">{{ $actions }}</div>

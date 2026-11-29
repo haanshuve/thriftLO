@@ -6,9 +6,10 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex">
     <title>{{ $title ? $title . ' - Panel Admin thriftLO' : 'Panel Admin thriftLO' }}</title>
+    @include('partials.theme-init')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-slate-100 text-slate-800 font-sans antialiased" x-data="{ sidebar: false }" @keydown.escape.window="sidebar = false">
+<body class="bg-slate-100 text-slate-800 dark:bg-slate-950 dark:text-slate-200 font-sans antialiased" x-data="{ sidebar: false }" @keydown.escape.window="sidebar = false">
 
     <!-- Lapisan gelap di belakang sidebar saat terbuka di HP -->
     <div x-show="sidebar" x-transition.opacity @click="sidebar = false" class="fixed inset-0 z-40 bg-slate-900/50 lg:hidden" style="display: none" aria-hidden="true"></div>
@@ -33,52 +34,53 @@
             @foreach($menu as [$label, $routeName, $activePattern, $iconPath])
                 @php $active = request()->routeIs($activePattern); @endphp
                 <a href="{{ route($routeName) }}"
-                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {{ $active ? 'bg-emerald-600 text-white' : 'hover:bg-slate-800 hover:text-white' }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {{ $active ? 'bg-emerald-700 text-white' : 'hover:bg-slate-800 hover:text-white' }}"
                    @if($active) aria-current="page" @endif>
                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $iconPath }}"/></svg>
                     <span class="flex-1">{{ $label }}</span>
                     @if($routeName === 'admin.sellers' && $pendingSellers > 0)
-                        <span class="min-w-[22px] text-center text-[11px] font-bold px-1.5 py-0.5 rounded-full {{ $active ? 'bg-white text-emerald-700' : 'bg-amber-400 text-amber-950' }}" title="{{ $pendingSellers }} penjual menunggu verifikasi">{{ $pendingSellers }}</span>
+                        <span class="min-w-[22px] text-center text-[11px] font-bold px-1.5 py-0.5 rounded-full {{ $active ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300' : 'bg-amber-400 text-amber-950' }}" title="{{ $pendingSellers }} penjual menunggu verifikasi">{{ $pendingSellers }}</span>
                     @endif
                 </a>
             @endforeach
         </nav>
 
-        <p class="px-5 py-4 border-t border-slate-800 text-[11px] text-slate-500">Smart Preloved &amp; Thrifting Hub Batam</p>
+        <p class="px-5 py-4 border-t border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">Smart Preloved &amp; Thrifting Hub Batam</p>
     </aside>
 
     <div class="lg:pl-64 min-h-screen flex flex-col">
         <!-- Header atas -->
-        <header class="sticky top-0 z-30 h-16 bg-white border-b border-slate-200 flex items-center gap-3 px-4 sm:px-6">
-            <button type="button" @click="sidebar = true" class="p-2 -ml-2 rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="Buka menu" aria-controls="admin-sidebar" :aria-expanded="sidebar.toString()">
+        <header class="sticky top-0 z-30 h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 flex items-center gap-3 px-4 sm:px-6">
+            <button type="button" @click="sidebar = true" class="p-2 -ml-2 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 lg:hidden" aria-label="Buka menu" aria-controls="admin-sidebar" :aria-expanded="sidebar.toString()">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
-            <p class="text-base font-bold text-slate-900 truncate">{{ $title ?? 'Panel Admin' }}</p>
+            <p class="text-base font-bold text-slate-900 dark:text-slate-100 truncate">{{ $title ?? 'Panel Admin' }}</p>
 
             <div class="ml-auto flex items-center gap-1 sm:gap-2 text-sm font-semibold">
-                <a href="{{ route('home') }}" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-emerald-700" title="Kembali ke beranda marketplace">
+                <x-theme-toggle />
+                <a href="{{ route('home') }}" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-emerald-700 dark:hover:text-emerald-300" title="Kembali ke beranda marketplace">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5 5.5 4h13L20 9.5M4 9.5V20h16V9.5M4 9.5h16M9 20v-5h6v5"/></svg>
                     <span class="hidden sm:inline">Lihat toko</span>
                     <span class="sr-only sm:hidden">Lihat toko</span>
                 </a>
-                <span class="hidden sm:block w-px h-6 bg-slate-200"></span>
-                <a href="{{ route('profile.edit') }}" class="flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg hover:bg-slate-100" title="Profil admin">
+                <span class="hidden sm:block w-px h-6 bg-slate-200 dark:bg-slate-700"></span>
+                <a href="{{ route('profile.edit') }}" class="flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" title="Profil admin">
                     <x-avatar :user="auth()->user()" size="xs" tone="soft" />
-                    <span class="hidden md:block max-w-[140px] truncate text-slate-700">{{ auth()->user()->name }}</span>
+                    <span class="hidden md:block max-w-[140px] truncate text-slate-700 dark:text-slate-300">{{ auth()->user()->name }}</span>
                 </a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
-                    <button type="submit" class="px-2.5 sm:px-3 py-2 rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600">Keluar</button>
+                    <button type="submit" class="px-2.5 sm:px-3 py-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400">Keluar</button>
                 </form>
             </div>
         </header>
 
         <main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
             @if(session('success'))
-                <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">✅ {{ session('success') }}</div>
+                <div class="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300" role="status">✅ {{ session('success') }}</div>
             @endif
             @if(session('error'))
-                <div class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">⚠️ {{ session('error') }}</div>
+                <div class="rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-300" role="alert">⚠️ {{ session('error') }}</div>
             @endif
 
             {{ $slot }}

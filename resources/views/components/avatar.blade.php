@@ -21,7 +21,7 @@
         '2xl'   => 'w-16 h-16 text-2xl',
         default => 'w-10 h-10 text-sm',
     };
-    $toneClass = $tone === 'soft' ? 'bg-emerald-100 text-emerald-700' : 'bg-emerald-600 text-white';
+    $toneClass = $tone === 'soft' ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300' : 'bg-emerald-700 text-white';
 @endphp
 
 <span {{ $attributes->merge(['class' => "relative shrink-0 inline-flex items-center justify-center overflow-hidden rounded-full font-bold {$sizeClass} {$toneClass}"]) }} aria-hidden="true" data-avatar>

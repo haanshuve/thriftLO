@@ -4,18 +4,18 @@
     if (empty($shippingRows)) {
         $shippingRows = [['courier' => '', 'cost' => '']];
     }
-    $inputBase = 'min-w-0 border-slate-300 rounded-lg text-sm focus:border-emerald-500 focus:ring-emerald-500';
+    $inputBase = 'min-w-0 border-slate-300 dark:border-slate-600 rounded-lg text-sm focus:border-emerald-500 focus:ring-emerald-500';
     $input = 'w-full ' . $inputBase;
 @endphp
 
 <div>
-    <label for="nama_barang" class="block text-sm font-semibold text-slate-700 mb-1">Nama barang</label>
+    <label for="nama_barang" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama barang</label>
     <input type="text" id="nama_barang" name="nama_barang" value="{{ old('nama_barang', $product?->title) }}" maxlength="255" required placeholder="Contoh: Jaket denim Levi's ukuran L" class="{{ $input }}">
 </div>
 
 <div class="grid grid-cols-2 gap-3">
     <div>
-        <label for="kategori" class="block text-sm font-semibold text-slate-700 mb-1">Kategori</label>
+        <label for="kategori" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Kategori</label>
         <select id="kategori" name="kategori" required class="{{ $input }}">
             @foreach(\App\Models\Category::options() as $value => $cat)
                 <option value="{{ $value }}" @selected(old('kategori', $product?->kategori) === $value)>{{ $cat['icon'] }} {{ $cat['label'] }}</option>
@@ -23,7 +23,7 @@
         </select>
     </div>
     <div>
-        <label for="mode_jual" class="block text-sm font-semibold text-slate-700 mb-1">Mode jual</label>
+        <label for="mode_jual" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Mode jual</label>
         <select id="mode_jual" name="mode_jual" class="{{ $input }}">
             <option value="ecer" @selected(old('mode_jual', $product?->mode_jual ?? 'ecer') === 'ecer')>Eceran (satuan)</option>
             <option value="borongan" @selected(old('mode_jual', $product?->mode_jual) === 'borongan')>Borongan / paket</option>
@@ -39,7 +39,7 @@
     $brandError = $errors->product->first('brand_id') ?: $errors->product->first('brand_other');
 @endphp
 <div x-data="{ brand: @js($brandChoice) }">
-    <label for="brand_id" class="block text-sm font-semibold text-slate-700 mb-1">Merek <span class="font-normal text-slate-400">(opsional)</span></label>
+    <label for="brand_id" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Merek <span class="font-normal text-slate-400">(opsional)</span></label>
     <select id="brand_id" name="brand_id" x-model="brand" class="{{ $input }}">
         <option value="" @selected($brandChoice === '')>Tanpa merek / tidak tahu</option>
         @foreach($brandOptions as $brandOption)
@@ -53,7 +53,7 @@
                placeholder="Tulis nama mereknya, mis. Kickers" class="{{ $input }}">
     </div>
     @if($brandError)
-        <p class="mt-1 text-sm text-rose-600" role="alert">{{ $brandError }}</p>
+        <p class="mt-1 text-sm text-rose-600 dark:text-rose-400" role="alert">{{ $brandError }}</p>
     @else
         <p class="text-xs text-slate-400 mt-1">Isi sesuai label asli barang. Pembeli bisa mencari barang berdasarkan merek.</p>
     @endif
@@ -61,11 +61,11 @@
 
 <div class="grid grid-cols-2 gap-3">
     <div>
-        <label for="harga" class="block text-sm font-semibold text-slate-700 mb-1">Harga (Rp)</label>
+        <label for="harga" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Harga (Rp)</label>
         <input type="number" id="harga" name="harga" value="{{ old('harga', $product ? (int) $product->price : null) }}" min="0" step="500" inputmode="numeric" required placeholder="150000" class="{{ $input }}">
     </div>
     <div>
-        <label for="grade" class="block text-sm font-semibold text-slate-700 mb-1">Kondisi</label>
+        <label for="grade" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Kondisi</label>
         <select id="grade" name="grade" class="{{ $input }}">
             @foreach(config('thriftlo.grades') as $grade)
                 <option value="{{ $grade }}" @selected(old('grade', $product?->grade) === $grade)>{{ $grade }}</option>
@@ -92,10 +92,10 @@
 @endphp
 <div class="min-w-0">
     <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 mb-1">
-        <label for="images" class="block text-sm font-semibold text-slate-700">
+        <label for="images" class="block text-sm font-semibold text-slate-700 dark:text-slate-300">
             Foto produk <span class="font-normal text-slate-400">(1–{{ $maxImages }} foto)</span>
         </label>
-        <p id="images_quota" class="min-w-0 text-xs font-semibold text-slate-500 tabular-nums" aria-live="polite">{{ count($keptKeys) }} dari {{ $maxImages }} foto</p>
+        <p id="images_quota" class="min-w-0 text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums" aria-live="polite">{{ count($keptKeys) }} dari {{ $maxImages }} foto</p>
     </div>
     @if($currentImages)
         <ul class="mb-2 grid grid-cols-3 sm:grid-cols-5 gap-2" aria-label="Foto saat ini">
@@ -104,12 +104,12 @@
                 <li class="space-y-1" data-existing-photo>
                     <div class="relative">
                         <img src="{{ $image['url'] }}" alt="Foto {{ $i + 1 }}" data-photo-thumb
-                             class="w-full aspect-square rounded-lg object-cover border border-slate-200 {{ $marked ? 'opacity-40 grayscale' : '' }}">
+                             class="w-full aspect-square rounded-lg object-cover border border-slate-200 dark:border-slate-700 {{ $marked ? 'opacity-40 grayscale' : '' }}">
                         <span data-main-badge class="absolute bottom-0 inset-x-0 rounded-b-lg bg-emerald-600/90 text-[10px] font-semibold text-white text-center {{ $image['key'] === $mainKey ? '' : 'hidden' }}">Utama</span>
                     </div>
-                    <label class="flex items-center justify-center gap-1 rounded-md border border-slate-200 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer">
+                    <label class="flex items-center justify-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 py-1 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer">
                         <input type="checkbox" name="hapus_foto[]" value="{{ $image['key'] }}" data-remove-photo @checked($marked)
-                               class="rounded border-slate-300 text-rose-600 focus:ring-rose-500">
+                               class="rounded border-slate-300 dark:border-slate-600 text-rose-600 dark:text-rose-400 focus:ring-rose-500">
                         Hapus<span class="sr-only"> foto {{ $i + 1 }}</span>
                     </label>
                 </li>
@@ -119,7 +119,7 @@
     <input type="file" id="images" name="images[]" multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
            data-max-files="{{ $maxImages }}" data-max-bytes="{{ \App\Models\Product::MAX_IMAGE_KB * 1024 }}" @unless($product) required @endunless
            aria-describedby="images_hint images_quota images_status images_error"
-           class="block w-full min-w-0 max-w-full text-sm text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100">
+           class="block w-full min-w-0 max-w-full text-sm text-slate-500 dark:text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 dark:file:bg-emerald-950/40 file:text-emerald-700 dark:file:text-emerald-300 hover:file:bg-emerald-100 dark:hover:file:bg-emerald-900/40">
     <p id="images_hint" class="text-xs text-slate-400 mt-1 break-words">
         JPG, PNG, atau WEBP, maksimal {{ $maxImageMb }}MB per foto. Foto besar otomatis diperkecil sebelum diunggah.
         @if($product)
@@ -128,8 +128,8 @@
             Foto pertama yang dipilih jadi foto utama di katalog.
         @endif
     </p>
-    <p id="images_status" class="text-xs font-medium text-emerald-700 mt-1 break-words hidden" role="status" aria-live="polite"></p>
-    <p id="images_error" class="text-xs font-semibold text-rose-600 mt-1 break-words {{ $imagesError ? '' : 'hidden' }}" role="alert">{{ $imagesError }}</p>
+    <p id="images_status" class="text-xs font-medium text-emerald-700 dark:text-emerald-300 mt-1 break-words hidden" role="status" aria-live="polite"></p>
+    <p id="images_error" class="text-xs font-semibold text-rose-600 dark:text-rose-400 mt-1 break-words {{ $imagesError ? '' : 'hidden' }}" role="alert">{{ $imagesError }}</p>
 </div>
 
 <script>
@@ -163,7 +163,9 @@
             const total = kept + files.length;
             quota.textContent = total + ' dari ' + maxFiles + ' foto';
             quota.classList.toggle('text-rose-600', total > maxFiles);
+            quota.classList.toggle('dark:text-rose-400', total > maxFiles);
             quota.classList.toggle('text-slate-500', total <= maxFiles);
+            quota.classList.toggle('dark:text-slate-400', total <= maxFiles);
 
             let message = '';
             if (total > maxFiles) {
@@ -322,14 +324,14 @@
     $videoError = $errors->product->first('video_proof');
 @endphp
 <div>
-    <label for="video_proof" class="block text-sm font-semibold text-slate-700 mb-1">
+    <label for="video_proof" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
         🎥 Video Proof
         @if($hasVideo)
             <span class="font-normal text-slate-400">(kosongkan kalau tidak diganti)</span>
         @elseif($product)
             <span class="font-normal text-slate-400">(sangat disarankan)</span>
         @else
-            <span class="font-normal text-rose-600">(wajib)</span>
+            <span class="font-normal text-rose-600 dark:text-rose-400">(wajib)</span>
         @endif
     </label>
     @if($hasVideo)
@@ -338,11 +340,11 @@
     <input type="file" id="video_proof" name="video_proof" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
            data-max-bytes="{{ $videoMaxMb * 1024 * 1024 }}" @unless($product) required @endunless
            aria-describedby="video_proof_hint video_proof_error"
-           class="block w-full min-w-0 max-w-full text-sm text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100">
-    <p id="video_proof_hint" class="text-xs text-slate-500 mt-1 break-words">
+           class="block w-full min-w-0 max-w-full text-sm text-slate-500 dark:text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 dark:file:bg-emerald-950/40 file:text-emerald-700 dark:file:text-emerald-300 hover:file:bg-emerald-100 dark:hover:file:bg-emerald-900/40">
+    <p id="video_proof_hint" class="text-xs text-slate-500 dark:text-slate-400 mt-1 break-words">
         Rekam video singkat (maks. 60 detik) yang menunjukkan kondisi asli barang. MP4, MOV, atau WEBM, maksimal {{ $videoMaxMb }}MB.
     </p>
-    <p id="video_proof_error" class="text-xs font-semibold text-rose-600 mt-1 break-words {{ $videoError ? '' : 'hidden' }}" role="alert">{{ $videoError }}</p>
+    <p id="video_proof_error" class="text-xs font-semibold text-rose-600 dark:text-rose-400 mt-1 break-words {{ $videoError ? '' : 'hidden' }}" role="alert">{{ $videoError }}</p>
 </div>
 
 <script>
@@ -380,17 +382,17 @@
 </script>
 
 <div>
-    <label for="deskripsi" class="block text-sm font-semibold text-slate-700 mb-1">Deskripsi <span class="font-normal text-slate-400">(opsional)</span></label>
+    <label for="deskripsi" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Deskripsi <span class="font-normal text-slate-400">(opsional)</span></label>
     <textarea id="deskripsi" name="deskripsi" rows="3" maxlength="2000" placeholder="Ukuran, minus, kelengkapan, dan alasan dijual..." class="{{ $input }}">{{ old('deskripsi', $product?->description) }}</textarea>
 </div>
 
 <!-- Opsi pengiriman -->
-<fieldset class="min-w-0 rounded-lg border border-slate-200 p-3">
-    <legend class="px-1 text-sm font-semibold text-slate-700">
+<fieldset class="min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 p-3">
+    <legend class="px-1 text-sm font-semibold text-slate-700 dark:text-slate-300">
         Opsi pengiriman
-        <span class="font-normal {{ $sellerInBatam ? 'text-slate-400' : 'text-rose-600' }}">{{ $sellerInBatam ? '(opsional)' : '(wajib, minimal 1)' }}</span>
+        <span class="font-normal {{ $sellerInBatam ? 'text-slate-400' : 'text-rose-600 dark:text-rose-400' }}">{{ $sellerInBatam ? '(opsional)' : '(wajib, minimal 1)' }}</span>
     </legend>
-    <p class="text-xs text-slate-500 mb-2 break-words">
+    <p class="text-xs text-slate-500 dark:text-slate-400 mb-2 break-words">
         {{ $sellerInBatam
             ? 'Lapakmu di Batam, jadi pembeli bisa COD. Tambahkan pengiriman kalau mau melayani pembeli dari luar Batam.'
             : 'Lapakmu di luar Batam, jadi pembeli tidak bisa COD dan hanya bisa membeli lewat pengiriman.' }}
@@ -401,27 +403,27 @@
             <div class="shipping-row flex min-w-0 gap-2">
                 <input type="text" name="shipping_options[{{ $i }}][courier]" value="{{ $row['courier'] ?? '' }}" maxlength="60" placeholder="Kurir, mis. JNE Reguler" aria-label="Nama kurir" class="flex-1 {{ $input }}">
                 <input type="number" name="shipping_options[{{ $i }}][cost]" value="{{ $row['cost'] ?? '' }}" min="0" step="500" inputmode="numeric" placeholder="Ongkir (Rp)" aria-label="Ongkir (Rp)" class="w-24 sm:w-32 shrink-0 {{ $inputBase }}">
-                <button type="button" onclick="removeShippingRow(this)" class="shrink-0 w-9 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 text-lg" aria-label="Hapus opsi pengiriman">&times;</button>
+                <button type="button" onclick="removeShippingRow(this)" class="shrink-0 w-9 rounded-lg text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 text-lg" aria-label="Hapus opsi pengiriman">&times;</button>
             </div>
         @endforeach
     </div>
-    <button type="button" onclick="addShippingRow()" class="mt-2 max-w-full text-left text-sm font-semibold text-emerald-700 hover:underline">+ Tambah opsi pengiriman</button>
+    <button type="button" onclick="addShippingRow()" class="mt-2 max-w-full text-left text-sm font-semibold text-emerald-700 dark:text-emerald-300 hover:underline">+ Tambah opsi pengiriman</button>
 
     @if($sellerInBatam)
         {{-- Kurir instan muncul otomatis di checkout untuk tujuan Dalam Batam kalau tarifnya diisi --}}
         @php $instantError = $errors->product->first('ongkir_instan'); @endphp
-        <div class="mt-3 border-t border-slate-200 pt-3">
-            <label for="ongkir_instan" class="block text-sm font-semibold text-slate-700 mb-1">
+        <div class="mt-3 border-t border-slate-200 dark:border-slate-700 pt-3">
+            <label for="ongkir_instan" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Tarif kurir instan dalam Batam (Rp) <span class="font-normal text-slate-400">(opsional)</span>
             </label>
             <input type="number" id="ongkir_instan" name="ongkir_instan" value="{{ old('ongkir_instan', $product?->ongkir_instan) }}"
                    min="0" max="10000000" step="500" inputmode="numeric" placeholder="Contoh: 15000"
                    aria-describedby="ongkir_instan_hint" class="{{ $input }}">
-            <p id="ongkir_instan_hint" class="text-xs text-slate-500 mt-1 break-words">
+            <p id="ongkir_instan_hint" class="text-xs text-slate-500 dark:text-slate-400 mt-1 break-words">
                 Isi kalau kamu mau mengirim lewat GoSend, Grab Express, Lalamove, dll. Opsi "Kurir instan (dalam kota)" otomatis tampil di checkout untuk pembeli dengan tujuan Dalam Batam. Kosongkan kalau tidak melayani.
             </p>
             @if($instantError)
-                <p class="text-xs font-semibold text-rose-600 mt-1 break-words" role="alert">{{ $instantError }}</p>
+                <p class="text-xs font-semibold text-rose-600 dark:text-rose-400 mt-1 break-words" role="alert">{{ $instantError }}</p>
             @endif
         </div>
     @endif
@@ -431,7 +433,7 @@
     <div class="shipping-row flex min-w-0 gap-2">
         <input type="text" name="shipping_options[__INDEX__][courier]" maxlength="60" placeholder="Kurir, mis. J&T Ekonomi" aria-label="Nama kurir" class="flex-1 {{ $input }}">
         <input type="number" name="shipping_options[__INDEX__][cost]" min="0" step="500" inputmode="numeric" placeholder="Ongkir (Rp)" aria-label="Ongkir (Rp)" class="w-24 sm:w-32 shrink-0 {{ $inputBase }}">
-        <button type="button" onclick="removeShippingRow(this)" class="shrink-0 w-9 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 text-lg" aria-label="Hapus opsi pengiriman">&times;</button>
+        <button type="button" onclick="removeShippingRow(this)" class="shrink-0 w-9 rounded-lg text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 text-lg" aria-label="Hapus opsi pengiriman">&times;</button>
     </div>
 </template>
 

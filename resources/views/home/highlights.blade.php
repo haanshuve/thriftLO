@@ -1,13 +1,13 @@
 {{-- Statistik asli (angka nol tidak ditampilkan) + strip keunggulan thriftLO. Butuh: $stats --}}
 @if(!empty($stats))
-    <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm text-slate-600" aria-label="Statistik thriftLO">
+    <div class="flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm text-slate-600 dark:text-slate-400" aria-label="Statistik thriftLO">
         @foreach($stats as $label => $value)
-            <p><span class="font-black text-emerald-700 tabular-nums">{{ number_format($value, 0, ',', '.') }}</span> {{ $label }}</p>
+            <p><span class="font-black text-emerald-700 dark:text-emerald-300 tabular-nums">{{ number_format($value, 0, ',', '.') }}</span> {{ $label }}</p>
         @endforeach
     </div>
 @endif
 
-<section aria-labelledby="judulKeunggulan" class="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-sm shadow-slate-200/70">
+<section aria-labelledby="judulKeunggulan" class="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-slate-200/70">
     <h2 id="judulKeunggulan" class="sr-only">Kenapa belanja di thriftLO</h2>
     <ul class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         @foreach([
@@ -17,12 +17,12 @@
             ['Dana aman dengan Escrow', 'Untuk pesanan Kirim, uangmu ditahan dulu sampai barang kamu terima.', 'M5 11V8a7 7 0 0 1 14 0v3M4 11h16v10H4V11Zm8 4v2'],
         ] as [$title, $text, $icon])
             <li class="flex items-start gap-3">
-                <span class="w-10 h-10 shrink-0 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center" aria-hidden="true">
+                <span class="w-10 h-10 shrink-0 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center" aria-hidden="true">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="{{ $icon }}"/></svg>
                 </span>
                 <div class="min-w-0">
-                    <h3 class="text-sm font-bold text-slate-900">{{ $title }}</h3>
-                    <p class="mt-0.5 text-xs text-slate-600 leading-relaxed">{{ $text }}</p>
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ $title }}</h3>
+                    <p class="mt-0.5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{{ $text }}</p>
                 </div>
             </li>
         @endforeach

@@ -24,7 +24,7 @@
 @endphp
 
 <div data-cod-map data-zoom="{{ $zoom }}" {{ $attributes->merge(['class' => 'space-y-2']) }}>
-    <div class="relative {{ $compact ? 'h-28' : 'h-40' }} w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-100"
+    <div class="relative {{ $compact ? 'h-28' : 'h-40' }} w-full overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
          role="img" aria-label="Peta titik COD: {{ $label }}" data-cod-map-frame>
         <div class="absolute" data-cod-map-grid style="width:768px;height:768px;left:calc(50% - {{ $offsetX }}px);top:calc(50% - {{ $offsetY }}px)">
             @for($row = 0; $row < 3; $row++)
@@ -47,13 +47,13 @@
 
     <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="min-w-0">
-            <p class="text-xs text-slate-600 break-words">📍 <span data-cod-map-label>{{ $label }}</span></p>
+            <p class="text-xs text-slate-600 dark:text-slate-400 break-words">📍 <span data-cod-map-label>{{ $label }}</span></p>
             @if($distance)
-                <p class="text-[11px] text-slate-500 tabular-nums" data-cod-map-distance>📏 {{ $distance }}</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums" data-cod-map-distance>📏 {{ $distance }}</p>
             @endif
         </div>
         <a href="{{ $mapsUrl }}" target="_blank" rel="noopener" data-cod-map-link
-           class="shrink-0 h-8 px-3 inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold">
+           class="shrink-0 h-8 px-3 inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-xs font-semibold">
             Buka di Google Maps
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
             <span class="sr-only">(buka di tab baru)</span>

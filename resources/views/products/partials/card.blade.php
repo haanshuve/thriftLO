@@ -8,7 +8,7 @@
     $kondisi = preg_match('/\(([^)]+)\)/', (string) $p->grade, $m) ? $m[1] : ($p->grade ?: 'Preloved');
     $gradeLetter = preg_match('/Grade\s+([ABC])/i', (string) $p->grade, $g) ? strtoupper($g[1]) : null;
     $kondisiClass = match ($gradeLetter) {
-        'A' => 'bg-emerald-600 text-white',
+        'A' => 'bg-emerald-700 text-white',
         'B' => 'bg-amber-400 text-amber-950',
         'C' => 'bg-slate-700 text-white',
         default => 'bg-white/90 text-slate-700',
@@ -19,8 +19,8 @@
     $detailUrl = route('product.show', $p);
 @endphp
 
-<article class="group w-full bg-white rounded-xl border border-slate-200/80 overflow-hidden flex flex-col shadow-sm shadow-slate-200/70 transition duration-300 ease-out hover:-translate-y-1 hover:shadow-xl hover:shadow-emerald-900/10 hover:border-emerald-200 focus-within:ring-2 focus-within:ring-emerald-500/40 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
-    <a href="{{ $detailUrl }}" class="relative block aspect-square bg-slate-100 overflow-hidden animate-pulse" aria-label="Lihat detail {{ $name }}">
+<article class="group w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-700/80 overflow-hidden flex flex-col shadow-sm shadow-slate-200/70 transition duration-300 ease-out hover:-translate-y-1 hover:shadow-xl hover:shadow-emerald-900/10 hover:border-emerald-200 dark:hover:border-emerald-800 focus-within:ring-2 focus-within:ring-emerald-500/40 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+    <a href="{{ $detailUrl }}" class="relative block aspect-square bg-slate-100 dark:bg-slate-800 overflow-hidden animate-pulse" aria-label="Lihat detail {{ $name }}">
         <img src="{{ $img }}" alt="{{ $name }}" loading="lazy" decoding="async"
              class="img-fade w-full h-full object-cover opacity-0 transition duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100 {{ $isAvailable ? '' : 'grayscale-[40%]' }}"
              onload="this.classList.remove('opacity-0'); this.parentElement.classList.remove('animate-pulse')"
@@ -40,30 +40,30 @@
     <div class="p-2.5 sm:p-3 flex flex-col flex-1">
         @if($brandName = $p->brandName())
             @if($brandUrl = $p->brandUrl())
-                <a href="{{ $brandUrl }}" class="mb-1 self-start max-w-full inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 truncate">{{ $brandName }}</a>
+                <a href="{{ $brandUrl }}" class="mb-1 self-start max-w-full inline-block rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 dark:hover:text-emerald-300 truncate">{{ $brandName }}</a>
             @else
-                <p class="mb-1 self-start max-w-full inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 truncate">{{ $brandName }}</p>
+                <p class="mb-1 self-start max-w-full inline-block rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400 truncate">{{ $brandName }}</p>
             @endif
         @endif
-        <h3class="text-sm text-slate-800 leading-snug line-clamp-2 min-h-[2.5rem]" title="{{ $name }}">
-            <a href="{{ $detailUrl }}" class="hover:text-emerald-700">{{ $name }}</a>
+        <h3class="text-sm text-slate-800 dark:text-slate-200 leading-snug line-clamp-2 min-h-[2.5rem]" title="{{ $name }}">
+            <a href="{{ $detailUrl }}" class="hover:text-emerald-700 dark:hover:text-emerald-300">{{ $name }}</a>
         </h3>
 
-        <p class="mt-1 text-base sm:text-lg font-bold text-emerald-700 tabular-nums">Rp{{ number_format($p->price, 0, ',', '.') }}</p>
+        <p class="mt-1 text-base sm:text-lg font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">Rp{{ number_format($p->price, 0, ',', '.') }}</p>
 
-        <p class="mt-1 text-[11px] text-slate-500 truncate">{{ $canCod ? '📍' : '🚚' }} {{ $p->user->locationLabel() }} ·{{ $p->user->nama_toko ?? $p->user->name ?? 'Penjual' }}</p>
+        <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400 truncate">{{ $canCod ? '📍' : '🚚' }} {{ $p->user->locationLabel() }} ·{{ $p->user->nama_toko ?? $p->user->name ?? 'Penjual' }}</p>
 
         @php $canShipToo = $canCod && $isAvailable && $p->offersShipping(); @endphp
         @if($canShipToo || $p->hasVideoProof())
             <div class="mt-1.5 flex flex-wrap gap-1">
                 @if($canShipToo)
                     {{-- Penjual Batam yang juga melayani pengiriman: pembeli luar Batam tetap bisa beli --}}
-                    <a href="{{ $detailUrl }}#pengiriman" class="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold text-sky-700 hover:bg-sky-100" title="Bisa dikirim ke luar Batam">
+                    <a href="{{ $detailUrl }}#pengiriman" class="inline-flex items-center gap-1 rounded-full border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/40" title="Bisa dikirim ke luar Batam">
                         🚚 Bisa Kirim
                     </a>
                 @endif
                 @if($p->hasVideoProof())
-                    <a href="{{ $detailUrl }}#videoProofTitle" class="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold text-violet-700 hover:bg-violet-100" title="Penjual mengunggah video kondisi asli barang">
+                    <a href="{{ $detailUrl }}#videoProofTitle" class="inline-flex items-center gap-1 rounded-full border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/40 px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-900/40" title="Penjual mengunggah video kondisi asli barang">
                         🎥 Ada Video Proof
                     </a>
                 @endif
@@ -72,23 +72,23 @@
 
         <div class="mt-auto pt-2.5 flex gap-1.5">
             @if($isOwn)
-                <span class="w-full text-center text-xs font-semibold text-slate-500 bg-slate-100 rounded-lg py-2">Ini barang kamu</span>
+                <span class="w-full text-center text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 rounded-lg py-2">Ini barang kamu</span>
             @else
                 <a href="{{ route('chat.index', ['user_id' => $p->user_id, 'product_id' => $p->id]) }}"
-                   class="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 transition active:scale-90 motion-reduce:transform-none"
+                   class="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition active:scale-90 motion-reduce:transform-none"
                    aria-label="Tanya penjual soal {{ $name }}" title="Tanya penjual">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg>
                 </a>
                 @if($isAvailable && $isAdminViewer)
                     <a href="{{ $detailUrl }}"
-                       class="flex-1 h-9 inline-flex items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs sm:text-sm font-semibold">
+                       class="flex-1 h-9 inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-xs sm:text-sm font-semibold">
                         Lihat detail
                     </a>
                 @elseif($isAvailable && $canCod)
                     <button type="button" data-url="{{ route('product.book', $p->id) }}" data-name="{{ $name }}" data-price="{{ (int) $p->price }}" onclick="openBookingModal(this)"
                             data-suggest-url="{{ route('product.codSuggestions', $p) }}"
                             @if($p->user?->hasCodPoint()) data-seller-lat="{{ $p->user->cod_latitude }}" data-seller-lng="{{ $p->user->cod_longitude }}" data-seller-label="{{ $p->user->cod_address }}" @endif
-                            class="flex-1 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 hover:shadow-md hover:shadow-emerald-600/30 text-white text-xs sm:text-sm font-semibold transition active:scale-95 motion-reduce:transform-none">
+                            class="flex-1 h-9 rounded-lg bg-emerald-700 hover:bg-emerald-800 hover:shadow-md hover:shadow-emerald-600/30 text-white text-xs sm:text-sm font-semibold transition active:scale-95 motion-reduce:transform-none">
                         Booking COD
                     </button>
                 @elseif($isAvailable)
@@ -98,7 +98,7 @@
                         <span class="sm:hidden">Pengiriman</span><span class="hidden sm:inline">Pilih Pengiriman</span>
                     </a>
                 @else
-                    <button type="button" disabled class="flex-1 h-9 rounded-lg bg-slate-100 text-slate-400 text-xs sm:text-sm font-semibold cursor-not-allowed">
+                    <button type="button" disabled class="flex-1 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 text-xs sm:text-sm font-semibold cursor-not-allowed">
                         Di-booking
                     </button>
                 @endif

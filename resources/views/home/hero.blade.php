@@ -16,7 +16,7 @@
             'subtitle' => 'Penjual merekam barangnya sendiri, jadi kamu bisa cek noda, jahitan, dan fungsinya sebelum beli.',
             'cta'      => ['Lihat barang ber-video', route('home', ['koleksi' => 'video'])],
             'bg'       => 'from-emerald-700 via-emerald-600 to-teal-500',
-            'button'   => 'bg-white text-emerald-800 hover:bg-emerald-50',
+            'button'   => 'bg-white dark:bg-slate-900 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40',
             'art'      => 'video',
         ],
         [
@@ -24,7 +24,7 @@
             'subtitle' => 'Setiap penjual lolos cek KTP dan selfie oleh tim thriftLO sebelum boleh menayangkan barang.',
             'cta'      => ['Jelajahi katalog', route('home', ['koleksi' => 'baru'])],
             'bg'       => 'from-teal-800 via-teal-700 to-emerald-600',
-            'button'   => 'bg-white text-teal-800 hover:bg-teal-50',
+            'button'   => 'bg-white dark:bg-slate-900 text-teal-800 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40',
             'art'      => 'verified',
         ],
         [
@@ -40,7 +40,7 @@
             'subtitle' => 'Baru saja ditayangkan penjual thriftLO.',
             'cta'      => ['Lihat semua barang', route('home', ['koleksi' => 'baru'])],
             'bg'       => 'from-green-700 via-emerald-600 to-teal-600',
-            'button'   => 'bg-white text-emerald-800 hover:bg-emerald-50',
+            'button'   => 'bg-white dark:bg-slate-900 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40',
             'art'      => 'products',
         ] : null,
         [
@@ -247,22 +247,22 @@
 
     <!-- Banner kecil (desktop) -->
     <div class="hidden lg:grid grid-rows-2 gap-4">
-        <a href="{{ route('requests.index') }}" class="group relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-100 to-orange-200 p-5 flex flex-col justify-between shadow-sm transition hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600">
+        <a href="{{ route('requests.index') }}" class="group relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-100 dark:from-amber-900 to-orange-200 dark:to-orange-800 p-5 flex flex-col justify-between shadow-sm transition hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600">
             <div>
-                <p class="text-[11px] font-bold uppercase tracking-wider text-orange-700">One to Buy</p>
-                <h2 class="mt-1 text-lg font-black text-slate-900 leading-snug">Request barang</h2>
-                <p class="mt-1 text-sm text-slate-700">Belum nemu? Tulis barang yang kamu cari, biar penjual yang menawarkan.</p>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-300">One to Buy</p>
+                <h2 class="mt-1 text-lg font-black text-slate-900 dark:text-slate-100 leading-snug">Request barang</h2>
+                <p class="mt-1 text-sm text-slate-700 dark:text-slate-300">Belum nemu? Tulis barang yang kamu cari, biar penjual yang menawarkan.</p>
             </div>
-            <span class="text-sm font-bold text-orange-800 group-hover:underline">Buat request →</span>
+            <span class="text-sm font-bold text-orange-800 dark:text-orange-300 group-hover:underline">Buat request →</span>
             <svg class="absolute -right-3 -bottom-3 w-24 h-24 text-orange-300/70" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         </a>
-        <a href="{{ $sellerUrl ?? '#jadi-penjual' }}" class="group relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-50 to-emerald-200 p-5 flex flex-col justify-between shadow-sm transition hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600">
+        <a href="{{ $sellerUrl ?? '#jadi-penjual' }}" class="group relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-50 dark:from-emerald-950 to-emerald-200 dark:to-emerald-800 p-5 flex flex-col justify-between shadow-sm transition hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600">
             <div>
-                <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Untuk penjual</p>
-                <h2 class="mt-1 text-lg font-black text-slate-900 leading-snug">Jadi penjual terverifikasi</h2>
-                <p class="mt-1 text-sm text-slate-700">Verifikasi KTP sekali, lalu jualan dengan lencana terpercaya.</p>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Untuk penjual</p>
+                <h2 class="mt-1 text-lg font-black text-slate-900 dark:text-slate-100 leading-snug">Jadi penjual terverifikasi</h2>
+                <p class="mt-1 text-sm text-slate-700 dark:text-slate-300">Verifikasi KTP sekali, lalu jualan dengan lencana terpercaya.</p>
             </div>
-            <span class="text-sm font-bold text-emerald-800 group-hover:underline">{{ $sellerLabel }} →</span>
+            <span class="text-sm font-bold text-emerald-800 dark:text-emerald-300 group-hover:underline">{{ $sellerLabel }} →</span>
             <svg class="absolute -right-3 -bottom-3 w-24 h-24 text-emerald-300/70" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
         </a>
     </div>
