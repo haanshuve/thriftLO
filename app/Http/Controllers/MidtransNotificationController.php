@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Log;
  * signature_key. Idempotent: Midtrans bisa mengirim notifikasi yang sama berkali-kali, dan transisi
  * status di Booking hanya terjadi sekali (baris dikunci, status awal dicek ulang).
  * Respons 2xx = notifikasi diterima (Midtrans berhenti mengirim ulang).
+ * Isi respons sengaja generik (tidak menyebut alasan penolakan atau status internal booking);
+ * detailnya hanya dicatat di log server.
  */
 class MidtransNotificationController extends Controller
 {
@@ -24,7 +26,7 @@ class MidtransNotificationController extends Controller
         if (!MidtransSignature::isValid($payload, config('midtrans.server_key'))) {
             Log::warning('Notifikasi Midtrans ditolak: signature tidak valid', ['order_id' => $orderId]);
 
-            return response()->json(['message' => 'invalid signature'], 403);
+            return self::forbidden();
         }
 
         $booking = Booking::where('payment_order_id', $orderId)->first();
@@ -32,7 +34,7 @@ class MidtransNotificationController extends Controller
             // Mis. tombol "test notification" di dashboard Midtrans
             Log::info('Notifikasi Midtrans untuk order yang tidak dikenal', ['order_id' => $orderId]);
 
-            return response()->json(['status' => 'ignored']);
+            return self::accepted();
         }
 
         // Nominal harus persis biaya booking yang ditagihkan
@@ -41,7 +43,7 @@ class MidtransNotificationController extends Controller
                 'order_id' => $orderId, 'gross_amount' => $payload['gross_amount'], 'booking_fee' => $booking->booking_fee,
             ]);
 
-            return response()->json(['message' => 'amount mismatch'], 422);
+            return self::unprocessable();
         }
 
         $status = (string) ($payload['transaction_status'] ?? '');
@@ -53,7 +55,7 @@ class MidtransNotificationController extends Controller
                 'order_id' => $orderId, 'transaction_status' => $status, 'status_code' => $payload['status_code'],
             ]);
 
-            return response()->json(['message' => 'status mismatch'], 422);
+            return self::unprocessable();
         }
 
         $result = match (true) {
@@ -71,6 +73,24 @@ class MidtransNotificationController extends Controller
             ]);
         }
 
-        return response()->json(['status' => $result]);
+        Log::info('Notifikasi Midtrans diproses', ['order_id' => $orderId, 'transaction_status' => $status, 'result' => $result]);
+
+        return self::accepted();
+    }
+
+    // Diterima (termasuk notifikasi ganda yang tidak mengubah apa pun): Midtrans berhenti mengirim ulang
+    private static function accepted(): JsonResponse
+    {
+        return response()->json(['status' => 'ok']);
+    }
+
+    private static function forbidden(): JsonResponse
+    {
+        return response()->json(['message' => 'Forbidden'], 403);
+    }
+
+    private static function unprocessable(): JsonResponse
+    {
+        return response()->json(['message' => 'Unprocessable'], 422);
     }
 }

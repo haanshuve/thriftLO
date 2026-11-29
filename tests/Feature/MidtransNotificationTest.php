@@ -68,7 +68,7 @@ class MidtransNotificationTest extends TestCase
     {
         $booking = $this->awaitingBooking();
 
-        $this->notify('settlement')->assertOk()->assertExactJson(['status' => 'paid']);
+        $this->notify('settlement')->assertOk()->assertExactJson(['status' => 'ok']);
 
         $booking->refresh();
         $this->assertSame('Pending', $booking->status_cod);
@@ -103,11 +103,11 @@ class MidtransNotificationTest extends TestCase
     {
         $booking = $this->awaitingBooking();
 
-        $this->notify('settlement')->assertOk()->assertExactJson(['status' => 'paid']);
+        $this->notify('settlement')->assertOk()->assertExactJson(['status' => 'ok']);
         $paidAt = $booking->fresh()->paid_at;
         $this->travel(3)->minutes();
-        $this->notify('settlement')->assertOk()->assertExactJson(['status' => 'ignored']);
-        $this->notify('settlement')->assertOk()->assertExactJson(['status' => 'ignored']);
+        $this->notify('settlement')->assertOk()->assertExactJson(['status' => 'ok']);
+        $this->notify('settlement')->assertOk()->assertExactJson(['status' => 'ok']);
 
         $booking->refresh();
         $this->assertSame(Booking::FEE_PAID, $booking->fee_status);
@@ -120,8 +120,8 @@ class MidtransNotificationTest extends TestCase
     {
         $booking = $this->awaitingBooking();
 
-        $this->notify('expire')->assertOk()->assertExactJson(['status' => 'released']);
-        $this->notify('expire')->assertOk()->assertExactJson(['status' => 'ignored']);
+        $this->notify('expire')->assertOk()->assertExactJson(['status' => 'ok']);
+        $this->notify('expire')->assertOk()->assertExactJson(['status' => 'ok']);
 
         $booking->refresh();
         $this->assertSame('Cancelled', $booking->status_cod);
@@ -137,7 +137,7 @@ class MidtransNotificationTest extends TestCase
         $booking = $this->awaitingBooking();
 
         $this->notify('settlement')->assertOk();
-        $this->notify('expire')->assertOk()->assertExactJson(['status' => 'ignored']);
+        $this->notify('expire')->assertOk()->assertExactJson(['status' => 'ok']);
 
         $this->assertSame('Pending', $booking->fresh()->status_cod);
         $this->assertSame(Booking::FEE_PAID, $booking->fresh()->fee_status);
@@ -148,8 +148,8 @@ class MidtransNotificationTest extends TestCase
         $booking = $this->awaitingBooking();
 
         $this->notify('expire')->assertOk();
-        $this->notify('settlement')->assertOk()->assertExactJson(['status' => 'late_forfeited']);
-        $this->notify('settlement')->assertOk()->assertExactJson(['status' => 'ignored']);
+        $this->notify('settlement')->assertOk()->assertExactJson(['status' => 'ok']);
+        $this->notify('settlement')->assertOk()->assertExactJson(['status' => 'ok']);
 
         $booking->refresh();
         $this->assertSame('Cancelled', $booking->status_cod);
@@ -164,7 +164,7 @@ class MidtransNotificationTest extends TestCase
             Product::query()->delete();
             $booking = $this->awaitingBooking();
 
-            $this->notify($status)->assertOk()->assertExactJson(['status' => 'released']);
+            $this->notify($status)->assertOk()->assertExactJson(['status' => 'ok']);
 
             $this->assertSame($note, $booking->fresh()->cancel_reason);
             $this->assertSame('Available', $booking->product->fresh()->status);
@@ -175,12 +175,12 @@ class MidtransNotificationTest extends TestCase
     {
         $booking = $this->awaitingBooking();
 
-        $this->notify('pending')->assertOk()->assertExactJson(['status' => 'ignored']);
+        $this->notify('pending')->assertOk()->assertExactJson(['status' => 'ok']);
         $this->assertSame(Booking::AWAITING_PAYMENT, $booking->fresh()->status_cod);
 
         // Biaya booking tidak pernah dikembalikan: notifikasi refund tidak mengubah status fee
         $this->notify('settlement')->assertOk();
-        $this->notify('refund')->assertOk()->assertExactJson(['status' => 'ignored']);
+        $this->notify('refund')->assertOk()->assertExactJson(['status' => 'ok']);
         $this->assertSame(Booking::FEE_PAID, $booking->fresh()->fee_status);
     }
 
@@ -200,7 +200,7 @@ class MidtransNotificationTest extends TestCase
 
         foreach (['201', '202', '407'] as $code) {
             $this->notify('settlement', ['status_code' => $code])
-                ->assertStatus(422)->assertExactJson(['message' => 'status mismatch']);
+                ->assertStatus(422)->assertExactJson(['message' => 'Unprocessable']);
         }
         $this->notify('capture', ['status_code' => '201', 'fraud_status' => 'accept'])->assertStatus(422);
 
@@ -214,15 +214,15 @@ class MidtransNotificationTest extends TestCase
     {
         $booking = $this->awaitingBooking();
 
-        $this->notify('capture', ['status_code' => '200'])->assertOk()->assertExactJson(['status' => 'ignored']);
+        $this->notify('capture', ['status_code' => '200'])->assertOk()->assertExactJson(['status' => 'ok']);
         $this->assertSame(Booking::AWAITING_PAYMENT, $booking->fresh()->status_cod);
 
-        $this->notify('capture', ['status_code' => '200', 'fraud_status' => 'accept'])->assertOk()->assertExactJson(['status' => 'paid']);
+        $this->notify('capture', ['status_code' => '200', 'fraud_status' => 'accept'])->assertOk()->assertExactJson(['status' => 'ok']);
     }
 
     public function test_unknown_order_is_acknowledged_and_ignored(): void
     {
-        $this->notify('settlement', ['order_id' => 'payment_notif_test_G123'])->assertOk()->assertExactJson(['status' => 'ignored']);
+        $this->notify('settlement', ['order_id' => 'payment_notif_test_G123'])->assertOk()->assertExactJson(['status' => 'ok']);
     }
 
     public function test_webhook_path_is_excluded_from_csrf(): void
@@ -244,5 +244,64 @@ class MidtransNotificationTest extends TestCase
         $other->setLaravelSession($this->app['session']->driver());
         $this->expectException(TokenMismatchException::class);
         $csrf->handle($other, $next);
+    }
+
+    // --- Signature valid, palsu, notifikasi ganda, dan respons tanpa detail ---
+
+    public function test_valid_signature_is_accepted_with_generic_response(): void
+    {
+        $booking = $this->awaitingBooking();
+
+        $response = $this->notify('settlement')->assertOk()->assertExactJson(['status' => 'ok']);
+
+        $this->assertSame(Booking::FEE_PAID, $booking->fresh()->fee_status);
+        $this->assertStringNotContainsString('paid', $response->getContent());
+    }
+
+    public function test_forged_signature_is_rejected_without_revealing_why(): void
+    {
+        $booking = $this->awaitingBooking();
+
+        // Ditandatangani dengan kunci lain, atau nominal diubah setelah ditandatangani
+        $wrongKey = $this->notify('settlement', [], 'kunci-penyerang')->assertForbidden()->assertExactJson(['message' => 'Forbidden']);
+        $payload = ['order_id' => self::ORDER_ID, 'status_code' => '200', 'gross_amount' => '2000.00', 'transaction_status' => 'settlement'];
+        $payload['signature_key'] = hash('sha512', $payload['order_id'] . $payload['status_code'] . $payload['gross_amount'] . self::KEY);
+        $tampered = $this->postJson(route('payments.midtrans.notification'), [...$payload, 'gross_amount' => '1.00'])
+            ->assertForbidden()->assertExactJson(['message' => 'Forbidden']);
+
+        foreach ([$wrongKey, $tampered] as $response) {
+            $this->assertStringNotContainsString('signature', strtolower($response->getContent()));
+            $this->assertStringNotContainsString(self::KEY, $response->getContent());
+        }
+        $this->assertSame(Booking::AWAITING_PAYMENT, $booking->fresh()->status_cod);
+        $this->assertSame(Booking::FEE_PENDING, $booking->fresh()->fee_status);
+    }
+
+    public function test_signed_but_inconsistent_payload_is_rejected_generically(): void
+    {
+        $booking = $this->awaitingBooking();
+
+        $this->notify('settlement', ['gross_amount' => '1.00'])->assertStatus(422)->assertExactJson(['message' => 'Unprocessable']);
+        $this->notify('settlement', ['status_code' => '201'])->assertStatus(422)->assertExactJson(['message' => 'Unprocessable']);
+
+        $this->assertSame(Booking::FEE_PENDING, $booking->fresh()->fee_status);
+    }
+
+    public function test_duplicate_notifications_are_processed_once_even_when_interleaved(): void
+    {
+        $booking = $this->awaitingBooking();
+
+        // Midtrans bisa mengirim ulang notifikasi lama setelah yang baru
+        $this->notify('pending')->assertOk();
+        $this->notify('settlement')->assertOk();
+        $this->notify('pending')->assertOk();
+        $this->notify('expire')->assertOk();
+        $this->notify('settlement')->assertOk();
+
+        $booking->refresh();
+        $this->assertSame(Booking::FEE_PAID, $booking->fee_status);
+        $this->assertSame('Pending', $booking->status_cod); // tetap lunas, tidak dilepas oleh expire yang datang belakangan
+        $this->assertSame('Booked', $booking->product->fresh()->status);
+        $this->assertSame(2000, $this->adminBookingFees());
     }
 }
