@@ -57,9 +57,56 @@
                                 <p>🚚 {{ $order->courier }} · Ongkir Rp{{ number_format($order->shipping_cost, 0, ',', '.') }}</p>
                                 <p class="text-sm font-bold text-emerald-700 tabular-nums">Total Rp{{ number_format($order->total_price, 0, ',', '.') }}</p>
                                 <p class="whitespace-pre-line">🏠 {{ $order->shipping_address }}</p>
-                                <p>{{ $awaiting ? 'Dipesan ' . $order->created_at->format('d M Y, H:i') . ', menunggu penjual mengirim.' : 'Dikirim ' . $order->shipped_at?->format('d M Y, H:i') . '.' }}</p>
                             </div>
                         </div>
+
+                        @php
+                            // Linimasa sederhana: dibayar -> dikirim -> diterima/dana dicairkan
+                            $steps = [
+                                ['Dibayar', $order->created_at, 'Dana ditahan thriftLO'],
+                                ['Dikirim', $order->dikirim_at, $awaiting ? 'Menunggu penjual mengirim' : null],
+                                [$order->release_method === \App\Models\Order::RELEASED_AUTOMATICALLY ? 'Dana dicairkan otomatis' : 'Diterima · dana dicairkan',
+                                    $order->released_at, $order->isReleased() ? null : 'Menunggu konfirmasimu'],
+                            ];
+                        @endphp
+                        <ol class="mx-4 mb-3 space-y-1.5" aria-label="Status pesanan">
+                            @foreach($steps as $i => [$label, $at, $note])
+                                <li class="flex items-start gap-2 text-xs min-w-0">
+                                    <span class="mt-0.5 w-4 h-4 shrink-0 rounded-full grid place-items-center text-[10px] font-bold {{ $at ? 'bg-emerald-600 text-white' : 'border border-slate-300 text-slate-400' }}" aria-hidden="true">{{ $at ? '✓' : $i + 1 }}</span>
+                                    <p class="min-w-0 break-words {{ $at ? 'text-slate-700' : 'text-slate-400' }}">
+                                        <span class="font-semibold">{{ $label }}</span>
+                                        <span class="sr-only">{{ $at ? '(selesai)' : '(belum)' }}</span>
+                                        @if($at) · {{ $at->format('d M Y, H:i') }}@elseif($note) · {{ $note }}@endif
+                                    </p>
+                                </li>
+                            @endforeach
+                        </ol>
+
+                        @if($order->dikirim_at)
+                            <!-- Info resi: salin lalu lacak di situs kurir -->
+                            <div class="mx-4 mb-3 rounded-lg border border-slate-200 px-3 py-2.5 text-xs text-slate-600 space-y-1.5 min-w-0">
+                                @if($order->nomor_resi)
+                                    <p>Kurir: <span class="font-semibold text-slate-800">{{ $order->kurirLabel() }}</span> · Dikirim {{ $order->dikirim_at->format('d M Y, H:i') }}</p>
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                        <span>Nomor resi:</span>
+                                        <span class="font-mono text-sm font-bold tracking-wide text-slate-900 break-all">{{ $order->nomor_resi }}</span>
+                                        <button type="button" data-token="{{ $order->nomor_resi }}" data-label="Salin resi" onclick="copyToken(this)"
+                                                class="shrink-0 px-2.5 py-1 rounded-md border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">Salin resi</button>
+                                    </div>
+                                    @if($order->trackingUrl())
+                                        <a href="{{ $order->trackingUrl() }}" target="_blank" rel="noopener noreferrer"
+                                           class="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline">
+                                            Lacak paket di situs {{ $order->kurirLabel() }} <span aria-hidden="true">↗</span>
+                                        </a>
+                                        <p class="text-[11px] text-slate-400">Salin nomor resi, lalu tempel di halaman lacak kurir.</p>
+                                    @else
+                                        <p class="text-[11px] text-slate-400">Tanyakan halaman lacak paketnya ke penjual lewat chat.</p>
+                                    @endif
+                                @else
+                                    <p>Dikirim {{ $order->dikirim_at->format('d M Y, H:i') }}. Penjual belum mencantumkan nomor resi; tanyakan lewat chat.</p>
+                                @endif
+                            </div>
+                        @endif
                         @if($order->isReleased())
                             <p class="mx-4 mb-3 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800">
                                 ✅ Pesanan selesai {{ $order->released_at->format('d M Y, H:i') }}. Dana sudah diteruskan ke penjual.
@@ -365,9 +412,10 @@
 
         function copyToken(button) {
             const token = button.dataset.token;
+            const label = button.dataset.label || 'Salin token';
             const done = () => {
                 button.textContent = 'Tersalin ✓';
-                setTimeout(() => { button.textContent = 'Salin token'; }, 2000);
+                setTimeout(() => { button.textContent = label; }, 2000);
             };
             if (navigator.clipboard) {
                 navigator.clipboard.writeText(token).then(done).catch(() => {});

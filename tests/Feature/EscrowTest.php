@@ -36,8 +36,8 @@ class EscrowTest extends TestCase
 
         $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Pekanbaru']);
         $order = Order::sole();
-        $this->actingAs($this->seller)->patch(route('order.ship', $order));
-        $order->forceFill(['shipped_at' => now()->sub($shippedAgo)])->save();
+        $this->actingAs($this->seller)->patch(route('order.ship', $order), ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678']);
+        $order->forceFill(['dikirim_at' => now()->sub($shippedAgo)])->save();
 
         return $order->fresh();
     }
@@ -73,7 +73,7 @@ class EscrowTest extends TestCase
         $order = $this->shippedOrder();
         $this->actingAs($this->seller)->patch(route('order.confirm', $order))->assertForbidden();
 
-        $order->forceFill(['status' => Order::AWAITING_SHIPMENT, 'shipped_at' => null])->save();
+        $order->forceFill(['status' => Order::AWAITING_SHIPMENT, 'dikirim_at' => null])->save();
         $this->actingAs($this->buyer)->patch(route('order.confirm', $order))->assertSessionHas('error');
         $this->assertNull($order->fresh()->released_at);
     }
@@ -83,7 +83,7 @@ class EscrowTest extends TestCase
         $recent = $this->shippedOrder('2 days');
         $this->assertSame(0, Order::releaseOverdue());
 
-        $recent->forceFill(['shipped_at' => now()->subDays(3)->subMinute()])->save();
+        $recent->forceFill(['dikirim_at' => now()->subDays(3)->subMinute()])->save();
         $this->artisan('thriftlo:release-escrow')->assertSuccessful();
 
         $recent->refresh();

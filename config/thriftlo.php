@@ -57,13 +57,27 @@ return [
 
     /*
     | Escrow pesanan Kirim. Dana pembeli ditahan sampai pembeli konfirmasi barang diterima,
-    | atau otomatis cair auto_release_days hari setelah penjual menandai dikirim.
+    | atau otomatis cair auto_release_days hari setelah penjual menandai dikirim (orders.dikirim_at).
     | platform_fee: komisi tetap per transaksi Kirim, dipotong dari dana yang cair ke
     | penjual (tidak ditambahkan ke tagihan pembeli).
     */
     'escrow' => [
         'auto_release_days' => 3,
         'platform_fee'      => 3000,
+    ],
+
+    /*
+    | Ekspedisi yang bisa dipilih penjual saat menandai pesanan Kirim dikirim (kunci disimpan di
+    | orders.kurir). tracking_url: halaman lacak resmi kurir, cukup tautan tanpa API. Pembeli
+    | menyalin nomor resi lalu menempelkannya di sana. null = tidak ada halaman umum.
+    */
+    'kurir' => [
+        'jne'      => ['label' => 'JNE', 'tracking_url' => 'https://www.jne.co.id/tracking-package'],
+        'jnt'      => ['label' => 'J&T', 'tracking_url' => 'https://jet.co.id/track'],
+        'sicepat'  => ['label' => 'SiCepat', 'tracking_url' => 'https://www.sicepat.com/checkAwb'],
+        'anteraja' => ['label' => 'AnterAja', 'tracking_url' => 'https://anteraja.id/tracking'],
+        'pos'      => ['label' => 'Pos Indonesia', 'tracking_url' => 'https://www.posindonesia.co.id/id/tracking'],
+        'lainnya'  => ['label' => 'Lainnya', 'tracking_url' => null],
     ],
 
     /*

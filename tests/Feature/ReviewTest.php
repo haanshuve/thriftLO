@@ -40,7 +40,7 @@ class ReviewTest extends TestCase
             'shipping_address' => 'Pekanbaru', 'status' => $status,
         ]);
         if ($status !== Order::AWAITING_SHIPMENT) {
-            $order->forceFill(['shipped_at' => now()->subDay()])->save();
+            $order->forceFill(['dikirim_at' => now()->subDay()])->save();
         }
         if ($status === Order::COMPLETED) {
             $order->forceFill(['released_at' => now()])->save();

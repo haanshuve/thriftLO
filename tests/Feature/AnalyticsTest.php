@@ -73,7 +73,7 @@ class AnalyticsTest extends TestCase
         $o->forceFill([
             'product_id' => $p->id, 'user_id' => $this->buyer->id, 'courier' => 'JNE', 'shipping_cost' => 15000,
             'item_price' => $p->price, 'total_price' => $p->price + 15000, 'shipping_address' => 'Jl. Contoh',
-            'status' => $releasedAt ? Order::COMPLETED : Order::SHIPPED, 'shipped_at' => $createdAt,
+            'status' => $releasedAt ? Order::COMPLETED : Order::SHIPPED, 'dikirim_at' => $createdAt,
             'released_at' => $releasedAt, 'biaya_platform' => $releasedAt ? $commission : 0,
             'created_at' => $createdAt, 'updated_at' => $releasedAt ?? $createdAt,
         ])->save();

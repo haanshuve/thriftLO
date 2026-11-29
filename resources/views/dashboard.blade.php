@@ -246,7 +246,7 @@
                 <ul class="divide-y divide-slate-100">
                     @forelse($myOrders as $order)
                         @php $op = $order->product; $awaiting = $order->status === \App\Models\Order::AWAITING_SHIPMENT; @endphp
-                        <li class="p-3 sm:p-4 flex flex-col sm:flex-row gap-3">
+                        <li class="p-3 sm:p-4 flex flex-col sm:flex-row gap-3" id="pesanan-{{ $order->id }}">
                             <div class="flex gap-3 flex-1 min-w-0">
                                 <img src="{{ $imgSrc($op) }}" alt="" class="w-14 h-14 rounded-lg object-cover bg-slate-100 shrink-0"
                                      onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1523381210434-271e8be1f52b?auto=format&fit=crop&w=200&q=70'">
@@ -258,8 +258,22 @@
                                     <p class="text-xs text-slate-500 mt-0.5">Pembeli: <span class="font-medium text-slate-700">{{ $order->user->name ?? '-' }}</span> · {{ $order->created_at->format('d M Y, H:i') }}</p>
                                     <p class="text-xs text-slate-500 mt-0.5">🚚 {{ $order->courier }} · Ongkir Rp{{ number_format($order->shipping_cost, 0, ',', '.') }} · <span class="font-semibold text-slate-700">Total Rp{{ number_format($order->total_price, 0, ',', '.') }}</span></p>
                                     <p class="text-xs text-slate-500 mt-0.5 whitespace-pre-line">🏠 {{ $order->shipping_address }}</p>
-                                    @if($order->shipped_at)
-                                        <p class="text-xs text-slate-400 mt-0.5">Dikirim {{ $order->shipped_at->format('d M Y, H:i') }}</p>
+                                    @if($order->dikirim_at)
+                                        <p class="text-xs text-slate-500 mt-0.5 break-words">
+                                            📦 Dikirim {{ $order->dikirim_at->format('d M Y, H:i') }}
+                                            @if($order->nomor_resi)
+                                                · {{ $order->kurirLabel() }} · Resi <span class="font-mono font-semibold text-slate-700 break-all">{{ $order->nomor_resi }}</span>
+                                            @else
+                                                · <span class="text-amber-700">belum ada nomor resi</span>
+                                            @endif
+                                        </p>
+                                        @if($order->trackingEditable())
+                                            {{-- Koreksi resi selama pembeli belum konfirmasi terima; terbuka sendiri kalau koreksi barusan gagal --}}
+                                            <details class="mt-1 group" @if($errors->getBag('order' . $order->id)->any() || !$order->nomor_resi) open @endif>
+                                                <summary class="cursor-pointer text-xs font-semibold text-emerald-700 hover:underline">{{ $order->nomor_resi ? 'Koreksi resi' : 'Isi nomor resi' }}</summary>
+                                                @include('orders.partials.tracking-form', ['order' => $order, 'action' => route('order.tracking', $order), 'submitLabel' => 'Simpan resi', 'suffix' => 'edit'])
+                                            </details>
+                                        @endif
                                     @endif
 
                                     @if($order->isReleased())
@@ -273,21 +287,20 @@
                                             </dl>
                                             <p class="mt-1 text-[11px] text-slate-500">{{ $order->release_method === \App\Models\Order::RELEASED_BY_BUYER ? 'Pembeli sudah konfirmasi barang diterima.' : 'Cair otomatis karena pembeli tidak konfirmasi dalam ' . config('thriftlo.escrow.auto_release_days') . ' hari.' }}</p>
                                         </div>
-                                    @elseif($order->shipped_at)
+                                    @elseif($order->dikirim_at)
                                         <p class="mt-2 rounded-lg bg-sky-50 border border-sky-200 px-3 py-2 text-xs text-sky-900">
                                             🔒 Dana ditahan thriftLO sampai pembeli konfirmasi barang diterima, atau cair otomatis {{ $order->autoReleaseAt()->format('d M Y, H:i') }}.
                                         </p>
                                     @endif
+
+                                    @if($awaiting)
+                                        <div class="mt-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2.5">
+                                            <p class="text-xs font-semibold text-amber-900">Sudah diserahkan ke kurir? Isi kurir dan nomor resinya.</p>
+                                            @include('orders.partials.tracking-form', ['order' => $order, 'action' => route('order.ship', $order), 'submitLabel' => 'Tandai Sudah Dikirim', 'suffix' => 'ship'])
+                                        </div>
+                                    @endif
                                 </div>
                             </div>
-                            @if($awaiting)
-                                <form action="{{ route('order.ship', $order) }}" method="POST" class="sm:self-center"
-                                      onsubmit="return confirm('Tandai pesanan &quot;{{ addslashes($op->title) }}&quot; sudah dikirim?')">
-                                    @csrf
-                                    @method('PATCH')
-                                    <button type="submit" class="w-full sm:w-auto h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Tandai Sudah Dikirim</button>
-                                </form>
-                            @endif
                         </li>
                     @empty
                         <li class="px-4 py-8 text-center text-sm text-slate-500">Belum ada pesanan. Pembeli dari luar Batam bisa memesan lewat opsi pengiriman di produkmu.</li>

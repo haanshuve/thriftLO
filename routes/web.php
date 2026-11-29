@@ -41,6 +41,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Pengiriman (penjual di luar Batam)
     Route::post('/product/{product}/checkout', [OrderController::class, 'store'])->name('order.store');
     Route::patch('/seller/order/{order}/ship', [OrderController::class, 'ship'])->name('order.ship');
+    Route::patch('/seller/order/{order}/tracking', [OrderController::class, 'updateTracking'])->name('order.tracking');
     Route::patch('/order/{order}/confirm', [OrderController::class, 'confirm'])->name('order.confirm');
 
     // Langganan penjual (Rp5.000/bulan untuk produk unlimited)

@@ -223,7 +223,7 @@ class SeedDemoAnalytics extends Command
                         'total_price'      => $p->price + $shipping,
                         'shipping_address' => 'Alamat contoh (data demo)',
                         'status'           => $released ? Order::COMPLETED : Order::SHIPPED,
-                        'shipped_at'       => $at->copy()->addDay()->min($now),
+                        'dikirim_at'       => $at->copy()->addDay()->min($now),
                         'released_at'      => $released ? $releaseAt : null,
                         'release_method'   => $released ? [Order::RELEASED_BY_BUYER, Order::RELEASED_AUTOMATICALLY][mt_rand(0, 1)] : null,
                         'biaya_platform'   => $released ? Order::platformFeeFor($p->price + $shipping) : 0,

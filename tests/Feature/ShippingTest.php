@@ -313,11 +313,11 @@ class ShippingTest extends TestCase
             ->assertSee('Menunggu Dikirim')
             ->assertSee('Tandai Sudah Dikirim');
 
-        $this->actingAs($this->jakartaSeller)->patch(route('order.ship', $order))->assertSessionHas('success');
+        $this->actingAs($this->jakartaSeller)->patch(route('order.ship', $order), ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678'])->assertSessionHas('success');
 
         $order->refresh();
         $this->assertSame(Order::SHIPPED, $order->status);
-        $this->assertNotNull($order->shipped_at);
+        $this->assertNotNull($order->dikirim_at);
         $this->assertSame('Sold Out', $product->fresh()->status);
     }
 
@@ -327,8 +327,8 @@ class ShippingTest extends TestCase
         $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Pekanbaru']);
         $order = Order::sole();
 
-        $this->actingAs($this->batamSeller)->patch(route('order.ship', $order))->assertForbidden();
-        $this->actingAs($this->buyer)->patch(route('order.ship', $order))->assertForbidden();
+        $this->actingAs($this->batamSeller)->patch(route('order.ship', $order), ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678'])->assertForbidden();
+        $this->actingAs($this->buyer)->patch(route('order.ship', $order), ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678'])->assertForbidden();
 
         $this->assertSame(Order::AWAITING_SHIPMENT, $order->fresh()->status);
     }
@@ -345,7 +345,7 @@ class ShippingTest extends TestCase
             ->assertSee('Total Rp168.000')
             ->assertSee('Menunggu Dikirim');
 
-        $this->actingAs($this->jakartaSeller)->patch(route('order.ship', Order::sole()));
+        $this->actingAs($this->jakartaSeller)->patch(route('order.ship', Order::sole()), ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678']);
 
         $this->actingAs($this->buyer)->get(route('bookings.index'))->assertOk()
             ->assertSee('Sudah Dikirim');

@@ -60,7 +60,7 @@ class DoubleRequestSafetyTest extends TestCase
             'idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Pekanbaru',
         ]);
         $order = Order::sole();
-        $this->actingAs($this->seller)->patch(route('order.ship', $order));
+        $this->actingAs($this->seller)->patch(route('order.ship', $order), ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678']);
 
         return $order->fresh();
     }
@@ -129,15 +129,15 @@ class DoubleRequestSafetyTest extends TestCase
 
     // --- 3. Escrow ----------------------------------------------------------------------------------
 
-    public function test_ship_clicked_twice_keeps_first_shipped_at(): void
+    public function test_ship_clicked_twice_keeps_first_dikirim_at(): void
     {
         $order = $this->shippedOrder();
-        $order->forceFill(['shipped_at' => now()->subDays(2)])->save();
-        $shippedAt = $order->fresh()->shipped_at;
+        $order->forceFill(['dikirim_at' => now()->subDays(2)])->save();
+        $shippedAt = $order->fresh()->dikirim_at;
 
-        $this->actingAs($this->seller)->patch(route('order.ship', $order))->assertSessionHas('error');
+        $this->actingAs($this->seller)->patch(route('order.ship', $order), ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678'])->assertSessionHas('error');
 
-        $this->assertEquals($shippedAt, $order->fresh()->shipped_at);
+        $this->assertEquals($shippedAt, $order->fresh()->dikirim_at);
     }
 
     public function test_concurrent_ship_requests_mark_shipped_once(): void
@@ -150,15 +150,15 @@ class DoubleRequestSafetyTest extends TestCase
         $first = Order::sole();
         $second = Order::find($first->id); // dimuat saat masih Awaiting Shipment
 
-        $this->assertTrue($first->markShipped());
-        $this->assertFalse($second->markShipped());
+        $this->assertTrue($first->markShipped('jne', 'JNE0012345678'));
+        $this->assertFalse($second->markShipped('sicepat', 'SCP9999999999'));
         $this->assertSame('Sold Out', $product->fresh()->status);
     }
 
     public function test_scheduler_twice_and_manual_confirm_deduct_commission_once(): void
     {
         $order = $this->shippedOrder();
-        $order->forceFill(['shipped_at' => now()->subDays(3)->subMinute()])->save();
+        $order->forceFill(['dikirim_at' => now()->subDays(3)->subMinute()])->save();
 
         $this->artisan('thriftlo:release-escrow')->expectsOutputToContain('1 pesanan')->assertSuccessful();
         $this->artisan('thriftlo:release-escrow')->expectsOutputToContain('0 pesanan')->assertSuccessful();

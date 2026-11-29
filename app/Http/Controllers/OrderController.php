@@ -10,6 +10,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
@@ -100,16 +101,56 @@ class OrderController extends Controller
         });
     }
 
-    // Penjual menandai pesanan sudah dikirim (belum pakai nomor resi)
-    public function ship(Order $order)
+    // Penjual menandai pesanan sudah dikirim: kurir dan nomor resi wajib diisi
+    public function ship(Request $request, Order $order)
     {
-        abort_unless((int) $order->product->user_id === (int) Auth::id(), 403);
+        $this->authorizeSeller($order);
+        [$kurir, $resi] = $this->validateTracking($request, $order);
 
-        if (!$order->markShipped()) {
+        if (!$order->markShipped($kurir, $resi)) {
             return back()->with('error', 'Pesanan ini sudah ditandai dikirim.');
         }
 
-        return back()->with('success', 'Pesanan "' . $order->product->title . '" ditandai sudah dikirim.');
+        return back()->with('success', 'Pesanan "' . $order->product->title . '" ditandai sudah dikirim dengan resi ' . $resi . '.');
+    }
+
+    // Penjual mengoreksi kurir/resi selama pembeli belum konfirmasi terima
+    public function updateTracking(Request $request, Order $order)
+    {
+        $this->authorizeSeller($order);
+        [$kurir, $resi] = $this->validateTracking($request, $order);
+
+        if (!$order->updateTracking($kurir, $resi)) {
+            return back()->with('error', $order->status === Order::AWAITING_SHIPMENT
+                ? 'Pesanan ini belum ditandai dikirim.'
+                : 'Resi tidak bisa diubah lagi karena pembeli sudah mengonfirmasi barang diterima.');
+        }
+
+        return back()->with('success', 'Resi pesanan "' . $order->product->title . '" diperbarui menjadi ' . $resi . '.');
+    }
+
+    private function authorizeSeller(Order $order): void
+    {
+        abort_unless((int) $order->product->user_id === (int) Auth::id(), 403);
+    }
+
+    /** @return array{0: string, 1: string} kurir dan nomor resi yang sudah dirapikan (huruf besar) */
+    private function validateTracking(Request $request, Order $order): array
+    {
+        $request->merge(['nomor_resi' => strtoupper(trim((string) $request->input('nomor_resi')))]);
+
+        // Error bag per pesanan supaya pesan muncul di kartu pesanan yang benar
+        $data = $request->validateWithBag('order' . $order->id, [
+            'kurir'      => ['required', 'string', Rule::in(array_keys(Order::kurirOptions()))],
+            'nomor_resi' => ['required', 'string', 'regex:' . Order::RESI_PATTERN],
+        ], [
+            'kurir.required'      => 'Pilih kurir yang dipakai untuk mengirim.',
+            'kurir.in'            => 'Pilih kurir dari daftar yang tersedia.',
+            'nomor_resi.required' => 'Nomor resi wajib diisi.',
+            'nomor_resi.regex'    => 'Nomor resi harus 6-30 karakter berupa huruf dan angka saja, tanpa spasi atau tanda baca.',
+        ]);
+
+        return [$data['kurir'], $data['nomor_resi']];
     }
 
     // Pembeli konfirmasi barang diterima: dana escrow cair ke penjual (dipotong komisi platform)
