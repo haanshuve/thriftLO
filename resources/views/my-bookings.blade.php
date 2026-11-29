@@ -56,7 +56,10 @@
                                 <h3 class="text-sm sm:text-base text-slate-900 leading-snug line-clamp-2">{{ $op->title }}</h3>
                                 <p>🚚 {{ $order->courier }} · Ongkir Rp{{ number_format($order->shipping_cost, 0, ',', '.') }}</p>
                                 <p class="text-sm font-bold text-emerald-700 tabular-nums">Total Rp{{ number_format($order->total_price, 0, ',', '.') }}</p>
-                                <p class="whitespace-pre-line">🏠 {{ $order->shipping_address }}</p>
+                                <p class="whitespace-pre-line break-words">🏠 {{ $order->shipping_address }}</p>
+                                @if($order->destinationLabel())
+                                    <p class="break-words">📍 Tujuan: {{ $order->destinationLabel() }}</p>
+                                @endif
                             </div>
                         </div>
 

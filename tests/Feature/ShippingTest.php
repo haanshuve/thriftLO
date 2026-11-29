@@ -238,7 +238,7 @@ class ShippingTest extends TestCase
         $product = $this->product($this->jakartaSeller, 'Sepatu Jakarta', $this->jneAndJnt());
 
         $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 
-            'shipping_option' => 1,
+            'shipping_option' => 1, 'tujuan_pengiriman' => 'luar',
             'shipping_address' => 'Jl. Sudirman No. 1, Pekanbaru 28111',
         ])->assertRedirect(route('bookings.index'))->assertSessionHas('success');
 
@@ -256,7 +256,7 @@ class ShippingTest extends TestCase
         $product = $this->product($this->jakartaSeller, 'Sepatu Jakarta', $this->jneAndJnt());
 
         $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 
-            'shipping_option' => 0, 'shipping_address' => 'Pekanbaru', 'shipping_cost' => 1, 'total_price' => 1,
+            'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru', 'shipping_cost' => 1, 'total_price' => 1,
         ]);
 
         $this->assertSame(168000, (int) Order::sole()->total_price);
@@ -267,7 +267,7 @@ class ShippingTest extends TestCase
         $product = $this->product($this->jakartaSeller, 'Sepatu Jakarta', $this->jneAndJnt());
 
         $this->actingAs($this->buyer)->from(route('product.show', $product))
-            ->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 5, 'shipping_address' => 'Pekanbaru'])
+            ->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 5, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru'])
             ->assertSessionHasErrors('shipping_option');
 
         $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0])
@@ -282,9 +282,9 @@ class ShippingTest extends TestCase
         $product = $this->product($this->jakartaSeller, 'Sepatu Jakarta', $this->jneAndJnt());
         $booked = $this->product($this->jakartaSeller, 'Tas Jakarta', $this->jneAndJnt(), 'Booked');
 
-        $this->actingAs($this->jakartaSeller)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Jakarta'])
+        $this->actingAs($this->jakartaSeller)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Jakarta'])
             ->assertSessionHas('error');
-        $this->actingAs($this->buyer)->post(route('order.store', $booked), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Pekanbaru'])
+        $this->actingAs($this->buyer)->post(route('order.store', $booked), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru'])
             ->assertSessionHas('error');
 
         $this->assertSame(0, Order::count());
@@ -295,7 +295,7 @@ class ShippingTest extends TestCase
         $product = $this->product($this->jakartaSeller, 'Sepatu Jakarta', $this->jneAndJnt());
 
         $this->get(route('product.show', $product))->assertOk()->assertSee('Masuk untuk checkout');
-        $this->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Pekanbaru'])
+        $this->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru'])
             ->assertRedirect(route('login'));
     }
 
@@ -304,7 +304,7 @@ class ShippingTest extends TestCase
     public function test_seller_sees_order_and_marks_it_shipped(): void
     {
         $product = $this->product($this->jakartaSeller, 'Sepatu Jakarta', $this->jneAndJnt());
-        $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Jl. Sudirman No. 1, Pekanbaru']);
+        $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Jl. Sudirman No. 1, Pekanbaru']);
         $order = Order::sole();
 
         $this->actingAs($this->jakartaSeller)->get('/dashboard')->assertOk()
@@ -324,7 +324,7 @@ class ShippingTest extends TestCase
     public function test_only_product_owner_can_mark_order_shipped(): void
     {
         $product = $this->product($this->jakartaSeller, 'Sepatu Jakarta', $this->jneAndJnt());
-        $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Pekanbaru']);
+        $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru']);
         $order = Order::sole();
 
         $this->actingAs($this->batamSeller)->patch(route('order.ship', $order), ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678'])->assertForbidden();
@@ -336,7 +336,7 @@ class ShippingTest extends TestCase
     public function test_buyer_sees_order_status_in_tiket_saya(): void
     {
         $product = $this->product($this->jakartaSeller, 'Sepatu Jakarta', $this->jneAndJnt());
-        $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Pekanbaru']);
+        $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru']);
 
         $this->actingAs($this->buyer)->get(route('bookings.index'))->assertOk()
             ->assertSee('Pesanan pengiriman')
@@ -360,7 +360,7 @@ class ShippingTest extends TestCase
 
         $this->actingAs($this->buyer)->get(route('product.show', $hidden))->assertNotFound();
         $this->actingAs($this->jakartaSeller)->get(route('product.show', $hidden))->assertOk();
-        $this->actingAs($this->buyer)->post(route('order.store', $hidden), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Pekanbaru'])
+        $this->actingAs($this->buyer)->post(route('order.store', $hidden), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru'])
             ->assertSessionHas('error');
     }
 

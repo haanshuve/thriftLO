@@ -15,6 +15,10 @@ use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
+    // Nilai pilihan "Tujuan pengiriman" di form checkout
+    public const TUJUAN_BATAM = 'batam';
+    public const TUJUAN_LUAR = 'luar';
+
     // Checkout lewat pengiriman: ongkir diambil dari data produk, bukan dari input pembeli
     public function store(Request $request, Product $product)
     {
@@ -24,12 +28,19 @@ class OrderController extends Controller
         }
 
         $request->validate([
-            'shipping_option'  => 'required|integer|min:0',
-            'shipping_address' => 'required|string|max:500',
+            'shipping_option'   => 'required|integer|min:0',
+            'shipping_address'  => 'required|string|max:500',
+            // Tujuan dipilih pembeli, bukan ditebak dari teks alamat (menentukan boleh tidaknya kurir instan)
+            'tujuan_pengiriman' => ['required', Rule::in([self::TUJUAN_BATAM, self::TUJUAN_LUAR])],
+            'kecamatan'         => ['exclude_unless:tujuan_pengiriman,' . self::TUJUAN_BATAM, 'required', Rule::in(array_keys(Order::kecamatanOptions()))],
         ], [
-            'shipping_option.required'  => 'Pilih salah satu opsi pengiriman.',
-            'shipping_address.required' => 'Alamat pengiriman wajib diisi.',
-            'shipping_address.max'      => 'Alamat pengiriman maksimal 500 karakter.',
+            'shipping_option.required'   => 'Pilih salah satu opsi pengiriman.',
+            'shipping_address.required'  => 'Alamat pengiriman wajib diisi.',
+            'shipping_address.max'       => 'Alamat pengiriman maksimal 500 karakter.',
+            'tujuan_pengiriman.required' => 'Pilih tujuan pengiriman: Dalam Batam atau Luar Batam.',
+            'tujuan_pengiriman.in'       => 'Pilih tujuan pengiriman: Dalam Batam atau Luar Batam.',
+            'kecamatan.required'         => 'Pilih kecamatan tujuan di Batam.',
+            'kecamatan.in'               => 'Pilih kecamatan tujuan dari daftar kecamatan Batam.',
         ]);
         $formKey = FormToken::validate($request);
 
@@ -95,6 +106,8 @@ class OrderController extends Controller
                 'item_price'       => $locked->price,
                 'total_price'      => $locked->price + $option['cost'],
                 'shipping_address' => $request->shipping_address,
+                'tujuan_batam'     => $request->tujuan_pengiriman === self::TUJUAN_BATAM,
+                'kecamatan'        => $request->tujuan_pengiriman === self::TUJUAN_BATAM ? $request->kecamatan : null,
                 'status'           => Order::AWAITING_SHIPMENT,
                 'idempotency_key'  => $formKey,
             ]);
@@ -159,7 +172,7 @@ class OrderController extends Controller
             'kurir'          => ['required', 'string', Rule::in(array_keys(config('thriftlo.kurir'))),
                 function ($attribute, $value, $fail) use ($order) {
                     if ($value === Order::KURIR_INSTAN && !$order->allowsInstantCourier()) {
-                        $fail('Kurir instan hanya untuk pengiriman dalam Batam (lapakmu di Batam dan alamat pembeli di Batam).');
+                        $fail('Kurir instan hanya untuk pengiriman dalam Batam (lapakmu di Batam dan pembeli memilih tujuan Dalam Batam saat checkout).');
                     }
                 }],
             'nomor_resi'     => [$instant ? 'nullable' : 'required', 'string', 'regex:' . Order::RESI_PATTERN],

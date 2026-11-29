@@ -47,7 +47,7 @@ class IdempotencyAndConcurrencyTest extends TestCase
     private function checkout(Product $product, string $key)
     {
         return $this->actingAs($this->buyer)->post(route('order.store', $product), [
-            'idempotency_key' => $key, 'shipping_option' => 0, 'shipping_address' => 'Pekanbaru',
+            'idempotency_key' => $key, 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru',
         ]);
     }
 

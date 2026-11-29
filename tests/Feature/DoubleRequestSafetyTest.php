@@ -57,7 +57,7 @@ class DoubleRequestSafetyTest extends TestCase
     {
         $product = $this->product();
         $this->actingAs($this->buyer)->post(route('order.store', $product), [
-            'idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Pekanbaru',
+            'idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru',
         ]);
         $order = Order::sole();
         $this->actingAs($this->seller)->patch(route('order.ship', $order), ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678']);
@@ -144,7 +144,7 @@ class DoubleRequestSafetyTest extends TestCase
     {
         $product = $this->product();
         $this->actingAs($this->buyer)->post(route('order.store', $product), [
-            'idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Pekanbaru',
+            'idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru',
         ]);
 
         $first = Order::sole();

@@ -85,7 +85,7 @@ class AdminProductsTest extends TestCase
         ])->assertSessionHas('error');
         $this->assertSame(0, Booking::count());
 
-        $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Pekanbaru'])
+        $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru'])
             ->assertSessionHas('error');
         $this->assertSame(0, Order::count());
         $this->assertSame('Available', $product->fresh()->status);

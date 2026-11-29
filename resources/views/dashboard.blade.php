@@ -257,7 +257,10 @@
                                     </div>
                                     <p class="text-xs text-slate-500 mt-0.5">Pembeli: <span class="font-medium text-slate-700">{{ $order->user->name ?? '-' }}</span> · {{ $order->created_at->format('d M Y, H:i') }}</p>
                                     <p class="text-xs text-slate-500 mt-0.5">🚚 {{ $order->courier }} · Ongkir Rp{{ number_format($order->shipping_cost, 0, ',', '.') }} · <span class="font-semibold text-slate-700">Total Rp{{ number_format($order->total_price, 0, ',', '.') }}</span></p>
-                                    <p class="text-xs text-slate-500 mt-0.5 whitespace-pre-line">🏠 {{ $order->shipping_address }}</p>
+                                    <p class="text-xs text-slate-500 mt-0.5 whitespace-pre-line break-words">🏠 {{ $order->shipping_address }}</p>
+                                    @if($order->destinationLabel())
+                                        <p class="text-xs text-slate-500 mt-0.5 break-words">📍 Tujuan: <span class="font-medium text-slate-700">{{ $order->destinationLabel() }}</span></p>
+                                    @endif
                                     @if($order->dikirim_at)
                                         <p class="text-xs text-slate-500 mt-0.5 break-words">
                                             📦 Dikirim {{ $order->dikirim_at->format('d M Y, H:i') }}

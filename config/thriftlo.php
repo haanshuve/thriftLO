@@ -78,9 +78,28 @@ return [
         'anteraja' => ['label' => 'AnterAja', 'tracking_url' => 'https://anteraja.id/tracking'],
         'pos'      => ['label' => 'Pos Indonesia', 'tracking_url' => 'https://www.posindonesia.co.id/id/tracking'],
         'lainnya'  => ['label' => 'Lainnya', 'tracking_url' => null],
-        // Hanya untuk penjual Batam ke alamat Batam. Resi tidak wajib; penjual boleh mengisi tautan
+        // Hanya untuk penjual Batam ke tujuan "Dalam Batam" (orders.tujuan_batam). Resi tidak wajib; penjual boleh mengisi tautan
         // lacak dari aplikasi (lihat kurir_instan). Nomor telepon driver sengaja tidak disimpan.
         'instan'   => ['label' => 'Kurir instan (dalam kota)', 'tracking_url' => null],
+    ],
+
+    /*
+    | Kecamatan di Kota Batam untuk pilihan "Tujuan pengiriman: Dalam Batam" saat checkout Kirim
+    | (orders.kecamatan). Kurir instan hanya tersedia untuk penjual Batam ke tujuan Dalam Batam.
+    */
+    'kecamatan_batam' => [
+        'batam_kota'      => 'Batam Kota',
+        'batu_aji'        => 'Batu Aji',
+        'batu_ampar'      => 'Batu Ampar',
+        'belakang_padang' => 'Belakang Padang',
+        'bengkong'        => 'Bengkong',
+        'bulang'          => 'Bulang',
+        'galang'          => 'Galang',
+        'lubuk_baja'      => 'Lubuk Baja',
+        'nongsa'          => 'Nongsa',
+        'sagulung'        => 'Sagulung',
+        'sei_beduk'       => 'Sei Beduk',
+        'sekupang'        => 'Sekupang',
     ],
 
     // Layanan kurir instan (orders.layanan_instan), wajib dipilih kalau kurir = instan

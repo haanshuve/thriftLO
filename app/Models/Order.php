@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Support\SellerLocation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -41,6 +40,8 @@ class Order extends Model
         'item_price',
         'total_price',
         'shipping_address',
+        'tujuan_batam',
+        'kecamatan',
         'status',
         'dikirim_at',
         'idempotency_key',
@@ -50,6 +51,7 @@ class Order extends Model
     {
         return [
             'dikirim_at'     => 'datetime',
+            'tujuan_batam'   => 'boolean',
             'released_at'    => 'datetime',
             'biaya_platform' => 'integer',
         ];
@@ -113,12 +115,36 @@ class Order extends Model
         return config('thriftlo.kurir_instan');
     }
 
-    // Kurir instan hanya masuk akal di dalam kota: penjual Batam mengirim ke alamat Batam.
-    // Alamat berupa teks bebas, jadi dicocokkan dengan nama kawasan Batam (SellerLocation::match).
+    // Kurir instan hanya untuk dalam kota: penjual Batam DAN pembeli memilih tujuan "Dalam Batam" saat checkout.
+    // Pesanan lama (tujuan_batam null) tidak ditawari kurir instan baru; yang terlanjur memakainya tetap sah
+    // supaya tampil dan bisa dikoreksi tanpa error.
     public function allowsInstantCourier(): bool
     {
-        return (bool) $this->product?->user?->isInBatam()
-            && SellerLocation::match($this->shipping_address) !== SellerLocation::OUTSIDE_BATAM;
+        if ($this->tujuan_batam === null) {
+            return $this->isInstant();
+        }
+
+        return $this->tujuan_batam && (bool) $this->product?->user?->isInBatam();
+    }
+
+    /** @return array<string, string> kunci kecamatan => label */
+    public static function kecamatanOptions(): array
+    {
+        return config('thriftlo.kecamatan_batam');
+    }
+
+    // "Dalam Batam · Kec. Sagulung", "Luar Batam", atau null untuk pesanan lama
+    public function destinationLabel(): ?string
+    {
+        if ($this->tujuan_batam === null) {
+            return null;
+        }
+        if (!$this->tujuan_batam) {
+            return 'Luar Batam';
+        }
+        $kecamatan = $this->kecamatan ? (config("thriftlo.kecamatan_batam.{$this->kecamatan}") ?? $this->kecamatan) : null;
+
+        return 'Dalam Batam' . ($kecamatan ? " · Kec. {$kecamatan}" : '');
     }
 
     public function isInstant(): bool

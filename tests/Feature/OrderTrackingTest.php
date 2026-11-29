@@ -34,7 +34,7 @@ class OrderTrackingTest extends TestCase
             'shipping_options' => [['courier' => 'JNE Reguler', 'cost' => 18000]],
         ]);
         $this->actingAs($this->buyer)->post(route('order.store', $product), [
-            'idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Jl. Sudirman No. 1, Pekanbaru',
+            'idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Jl. Sudirman No. 1, Pekanbaru',
         ]);
 
         return Order::sole();
@@ -314,16 +314,18 @@ class OrderTrackingTest extends TestCase
 
     // --- Kurir instan (dalam Batam) ---
 
-    private function batamOrder(string $address = 'Perumahan Botania Garden Blok A1 No. 5, Batam Kota'): Order
+    /** Penjual Batam; pembeli memilih tujuan di checkout (default Dalam Batam, Kec. Batam Kota) */
+    private function batamOrder(string $address = 'Perumahan Botania Garden Blok A1 No. 5', string $tujuan = 'batam', ?string $kecamatan = 'batam_kota'): Order
     {
         $this->seller->update(['lokasi_lapak' => 'Batam Center']);
         $product = Product::create([
             'user_id' => $this->seller->id, 'title' => 'Tas Kanvas', 'price' => 90000, 'image_url' => 'products/barang.jpg',
             'status' => 'Available', 'shipping_options' => [['courier' => 'Kurir instan', 'cost' => 15000]],
         ]);
-        $this->actingAs($this->buyer)->post(route('order.store', $product), [
+        $this->actingAs($this->buyer)->post(route('order.store', $product), array_filter([
             'idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => $address,
-        ]);
+            'tujuan_pengiriman' => $tujuan, 'kecamatan' => $kecamatan,
+        ], fn ($value) => $value !== null))->assertSessionHasNoErrors();
 
         return Order::where('product_id', $product->id)->sole();
     }
@@ -422,15 +424,15 @@ class OrderTrackingTest extends TestCase
 
     public function test_instant_courier_is_rejected_outside_batam(): void
     {
-        $message = 'Kurir instan hanya untuk pengiriman dalam Batam (lapakmu di Batam dan alamat pembeli di Batam).';
+        $message = 'Kurir instan hanya untuk pengiriman dalam Batam (lapakmu di Batam dan pembeli memilih tujuan Dalam Batam saat checkout).';
 
         // Penjual luar Batam (setUp) mengirim ke Pekanbaru
         $outside = $this->order();
         $this->ship($outside, ['kurir' => 'instan', 'layanan_instan' => 'gosend'])
             ->assertSessionHasErrorsIn('order' . $outside->id, ['kurir' => $message]);
 
-        // Penjual Batam, tapi alamat pembeli di luar Batam
-        $toPekanbaru = $this->batamOrder('Jl. Sudirman No. 1, Pekanbaru');
+        // Penjual Batam, tapi pembeli memilih tujuan Luar Batam
+        $toPekanbaru = $this->batamOrder('Jl. Sudirman No. 1, Pekanbaru', 'luar', null);
         $this->ship($toPekanbaru, ['kurir' => 'instan', 'layanan_instan' => 'gosend'])
             ->assertSessionHasErrorsIn('order' . $toPekanbaru->id, ['kurir' => $message]);
 

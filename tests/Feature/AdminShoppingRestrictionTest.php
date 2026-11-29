@@ -123,7 +123,7 @@ class AdminShoppingRestrictionTest extends TestCase
     {
         $product = $this->product();
 
-        $this->actingAs($this->admin)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'shipping_address' => 'Pekanbaru'])
+        $this->actingAs($this->admin)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru'])
             ->assertRedirect(route('product.show', $product))
             ->assertSessionHas('error', User::ADMIN_CANNOT_BUY_MESSAGE);
 

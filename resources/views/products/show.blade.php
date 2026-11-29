@@ -277,6 +277,42 @@
                                 <p class="text-sm text-rose-600" role="alert">{{ $message }}</p>
                             @enderror
 
+                            {{-- Tujuan dipilih pembeli (bukan ditebak dari teks alamat); menentukan tersedianya kurir instan --}}
+                            @php
+                                $tujuanBatam = \App\Http\Controllers\OrderController::TUJUAN_BATAM;
+                                $tujuanValue = (string) old('tujuan_pengiriman');
+                            @endphp
+                            <fieldset class="min-w-0 space-y-2" x-data="{ tujuan: @js($tujuanValue) }">
+                                <legend class="text-sm font-semibold text-slate-700 mb-1">Tujuan pengiriman</legend>
+                                <div class="grid grid-cols-2 gap-2">
+                                    @foreach([$tujuanBatam => 'Dalam Batam', \App\Http\Controllers\OrderController::TUJUAN_LUAR => 'Luar Batam'] as $value => $label)
+                                        <label class="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 cursor-pointer hover:bg-slate-50 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/60">
+                                            <input type="radio" name="tujuan_pengiriman" value="{{ $value }}" x-model="tujuan" required
+                                                   @checked($tujuanValue === $value)
+                                                   class="text-emerald-600 focus:ring-emerald-500">
+                                            <span class="min-w-0 text-sm font-medium text-slate-800">{{ $label }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                                @error('tujuan_pengiriman')
+                                    <p class="text-sm text-rose-600 break-words" role="alert">{{ $message }}</p>
+                                @enderror
+
+                                <div x-show="tujuan === @js($tujuanBatam)" @if($tujuanValue !== $tujuanBatam) style="display: none" @endif>
+                                    <label for="kecamatan" class="block text-sm font-semibold text-slate-700 mb-1">Kecamatan tujuan</label>
+                                    <select id="kecamatan" name="kecamatan" x-bind:required="tujuan === @js($tujuanBatam)" @if($tujuanValue === $tujuanBatam) required @endif
+                                            class="w-full min-w-0 border-slate-300 rounded-lg text-sm focus:border-emerald-500 focus:ring-emerald-500">
+                                        <option value="" disabled @selected(!old('kecamatan'))>Pilih kecamatan di Batam</option>
+                                        @foreach(\App\Models\Order::kecamatanOptions() as $value => $label)
+                                            <option value="{{ $value }}" @selected(old('kecamatan') === $value)>{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('kecamatan')
+                                        <p class="mt-1 text-sm text-rose-600 break-words" role="alert">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                            </fieldset>
+
                             <div>
                                 <label for="shipping_address" class="block text-sm font-semibold text-slate-700 mb-1">Alamat pengiriman</label>
                                 <textarea id="shipping_address" name="shipping_address" rows="3" maxlength="500" required
