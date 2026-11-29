@@ -2,7 +2,9 @@
 @php
     $bag = $errors->getBag('order' . $order->id);
     // old() hanya dipakai untuk pesanan yang barusan gagal divalidasi, bukan pesanan lain di halaman yang sama
-    $kurirValue = (string) ($bag->any() ? old('kurir') : $order->kurir);
+    // Pembeli memilih kurir instan saat checkout: langsung terpilih di form "Tandai dikirim"
+    $defaultKurir = $order->kurir ?? ($order->buyerChoseInstant() && $order->allowsInstantCourier() ? \App\Models\Order::KURIR_INSTAN : null);
+    $kurirValue = (string) ($bag->any() ? old('kurir') : $defaultKurir);
     $resiValue = $bag->any() ? old('nomor_resi') : $order->nomor_resi;
     $layananValue = (string) ($bag->any() ? old('layanan_instan') : $order->layanan_instan);
     $tautanValue = $bag->any() ? old('tautan_lacak') : $order->tautan_lacak;

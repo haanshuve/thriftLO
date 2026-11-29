@@ -12,6 +12,10 @@
         $isAdminViewer = (bool) auth()->user()?->isAdmin();
         $canCod = $product->supportsCod();
         $shippingOptions = $product->shippingOptions();
+        // Kurir instan dalam Batam: dibentuk sistem dari tarif penjual Batam, hanya untuk tujuan Dalam Batam
+        $instantCost = $product->instantShippingCost();
+        $offersShipping = !empty($shippingOptions) || $instantCost !== null;
+        $shippingCosts = [...array_column($shippingOptions, 'cost'), ...($instantCost !== null ? [$instantCost] : [])];
         $price = (int) $product->price;
         $rupiah = fn ($n) => 'Rp' . number_format($n, 0, ',', '.');
         $selectedOption = old('shipping_option');
@@ -200,7 +204,7 @@
                     </div>
                 @else
                     @php
-                        $bothMethods = $canCod && !empty($shippingOptions);
+                        $bothMethods = $canCod && $offersShipping;
                         // Setelah checkout gagal validasi, langsung buka pilihan Kirim lagi
                         $startWithShipping = $selectedOption !== null || $errors->has('shipping_address') || $errors->has('shipping_option');
                     @endphp
@@ -212,7 +216,7 @@
                             <div class="grid grid-cols-2 gap-2">
                                 @foreach([
                                     ['cod', '🤝', 'COD di Batam', 'Ketemuan, cek barang, bayar di tempat', !$startWithShipping],
-                                    ['ship', '🚚', 'Kirim ke alamat', 'Ongkir mulai ' . $rupiah(min(array_column($shippingOptions, 'cost'))), $startWithShipping],
+                                    ['ship', '🚚', 'Kirim ke alamat', 'Ongkir mulai ' . $rupiah(min($shippingCosts)), $startWithShipping],
                                 ] as [$value, $icon, $title, $hint, $checked])
                                     <label class="flex flex-col gap-0.5 rounded-xl border-2 border-slate-200 p-3 cursor-pointer transition hover:border-slate-300 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/70 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-emerald-500">
                                         <input type="radio" name="buy_method" value="{{ $value }}" class="sr-only" @checked($checked)>
@@ -251,7 +255,7 @@
                         </div>
                     @endif
 
-                    @if(!empty($shippingOptions))
+                    @if($offersShipping)
                         <!-- Pilih pengiriman -->
                         <form id="pengiriman" data-method="ship" action="{{ route('order.store', $product) }}" method="POST" class="rounded-xl border border-slate-200 p-4 space-y-3 scroll-mt-20">
                             @csrf
@@ -260,22 +264,6 @@
                                 <h2 class="font-semibold text-slate-900">Pilih Pengiriman</h2>
                                 <p class="text-sm text-slate-500 mt-0.5">Dikirim dari {{ $seller->isInBatam() || $seller->kota_lapak ? $seller->locationLabel() : 'luar Batam' }}.</p>
                             </div>
-
-                            <fieldset class="space-y-2">
-                                <legend class="sr-only">Opsi pengiriman</legend>
-                                @foreach($shippingOptions as $i => $option)
-                                    <label class="flex items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5 cursor-pointer hover:bg-slate-50 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/60">
-                                        <input type="radio" name="shipping_option" value="{{ $i }}" data-cost="{{ (int) $option['cost'] }}" required
-                                               @checked((string) $selectedOption === (string) $i)
-                                               class="text-emerald-600 focus:ring-emerald-500">
-                                        <span class="flex-1 text-sm font-medium text-slate-800">{{ $option['courier'] }}</span>
-                                        <span class="text-sm font-semibold text-slate-700 tabular-nums">{{ $rupiah($option['cost']) }}</span>
-                                    </label>
-                                @endforeach
-                            </fieldset>
-                            @error('shipping_option')
-                                <p class="text-sm text-rose-600" role="alert">{{ $message }}</p>
-                            @enderror
 
                             {{-- Tujuan dipilih pembeli (bukan ditebak dari teks alamat); menentukan tersedianya kurir instan --}}
                             @php
@@ -312,6 +300,41 @@
                                     @enderror
                                 </div>
                             </fieldset>
+
+                            <fieldset class="min-w-0 space-y-2" id="opsiPengiriman">
+                                <legend class="text-sm font-semibold text-slate-700 mb-1">Kurir</legend>
+                                @foreach($shippingOptions as $i => $option)
+                                    <label class="flex min-w-0 items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5 cursor-pointer hover:bg-slate-50 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/60">
+                                        <input type="radio" name="shipping_option" value="{{ $i }}" data-cost="{{ (int) $option['cost'] }}" required
+                                               @checked((string) $selectedOption === (string) $i)
+                                               class="text-emerald-600 focus:ring-emerald-500">
+                                        <span class="flex-1 min-w-0 text-sm font-medium text-slate-800 break-words">{{ $option['courier'] }}</span>
+                                        <span class="shrink-0 text-sm font-semibold text-slate-700 tabular-nums">{{ $rupiah($option['cost']) }}</span>
+                                    </label>
+                                @endforeach
+                                @if($instantCost !== null)
+                                    @php $instantShown = $tujuanValue === $tujuanBatam; @endphp
+                                    {{-- Muncul/hilang langsung saat tujuan diganti (script di bawah); server tetap menolak untuk Luar Batam --}}
+                                    <label data-instant-option class="{{ $instantShown ? 'flex' : 'hidden' }} min-w-0 items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5 cursor-pointer hover:bg-slate-50 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/60">
+                                        <input type="radio" name="shipping_option" value="{{ \App\Models\Order::INSTANT_OPTION }}" data-cost="{{ $instantCost }}" required
+                                               @checked($instantShown && (string) $selectedOption === \App\Models\Order::INSTANT_OPTION) @disabled(!$instantShown)
+                                               class="text-emerald-600 focus:ring-emerald-500">
+                                        <span class="flex-1 min-w-0 text-sm text-slate-800 break-words">
+                                            <span class="block font-medium">{{ \App\Models\Order::INSTANT_OPTION_LABEL }}</span>
+                                            <span class="block text-xs text-slate-500">GoSend, Grab Express, Lalamove, dll. · khusus tujuan Dalam Batam</span>
+                                        </span>
+                                        <span class="shrink-0 text-sm font-semibold text-slate-700 tabular-nums">{{ $rupiah($instantCost) }}</span>
+                                    </label>
+                                    @if(empty($shippingOptions))
+                                        <p data-instant-only-note class="{{ $instantShown ? 'hidden' : '' }} rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 break-words">
+                                            Barang ini hanya bisa dikirim dengan kurir instan untuk tujuan Dalam Batam. Pilih tujuan Dalam Batam, atau tanya penjual lewat chat.
+                                        </p>
+                                    @endif
+                                @endif
+                            </fieldset>
+                            @error('shipping_option')
+                                <p class="text-sm text-rose-600" role="alert">{{ $message }}</p>
+                            @enderror
 
                             <div>
                                 <label for="shipping_address" class="block text-sm font-semibold text-slate-700 mb-1">Alamat pengiriman</label>
@@ -353,13 +376,27 @@
                                 // Total = harga barang + ongkir kurir yang dipilih
                                 function updateTotal() {
                                     const picked = form.querySelector('input[name="shipping_option"]:checked');
-                                    if (!picked) return;
-                                    const cost = parseInt(picked.dataset.cost, 10);
-                                    document.getElementById('ongkirText').textContent = rupiah(cost);
-                                    document.getElementById('totalText').textContent = rupiah(price + cost);
+                                    const cost = picked ? parseInt(picked.dataset.cost, 10) : null;
+                                    document.getElementById('ongkirText').textContent = cost === null ? 'Pilih kurir dulu' : rupiah(cost);
+                                    document.getElementById('totalText').textContent = rupiah(price + (cost ?? 0));
                                 }
 
-                                form.addEventListener('change', updateTotal);
+                                // Kurir instan hanya untuk tujuan Dalam Batam: tampilkan/sembunyikan tanpa reload
+                                const instantRow = form.querySelector('[data-instant-option]');
+                                const instantOnlyNote = form.querySelector('[data-instant-only-note]');
+                                function syncInstant() {
+                                    if (!instantRow) return;
+                                    const inBatam = form.querySelector('input[name="tujuan_pengiriman"]:checked')?.value === @js(\App\Http\Controllers\OrderController::TUJUAN_BATAM);
+                                    const radio = instantRow.querySelector('input');
+                                    instantRow.classList.toggle('hidden', !inBatam);
+                                    instantRow.classList.toggle('flex', inBatam);
+                                    radio.disabled = !inBatam;
+                                    if (!inBatam) radio.checked = false;
+                                    instantOnlyNote?.classList.toggle('hidden', inBatam);
+                                }
+
+                                form.addEventListener('change', () => { syncInstant(); updateTotal(); });
+                                syncInstant();
                                 form.addEventListener('submit', () => form.querySelector('button[type="submit"]')?.setAttribute('disabled', ''));
                                 updateTotal();
                             })();

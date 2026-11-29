@@ -100,7 +100,7 @@ class ProductController extends Controller
 
         return $p->status === 'Available' && match ($key) {
             'video' => $p->hasVideoProof(),
-            'kirim' => !empty($p->shippingOptions()),
+            'kirim' => $p->offersShipping(),
             'cod'   => $p->supportsCod(),
             default => false,
         };
@@ -434,6 +434,8 @@ class ProductController extends Controller
             'shipping_options'           => [Auth::user()->isInBatam() ? 'nullable' : 'required', 'array', 'max:10'],
             'shipping_options.*.courier' => 'required|string|max:60',
             'shipping_options.*.cost'    => 'required|integer|min:0|max:10000000',
+            // Tarif kurir instan dalam Batam (opsional, hanya dipakai untuk penjual Batam)
+            'ongkir_instan'              => 'nullable|integer|min:0|max:10000000',
         ], [
             'nama_barang.required' => 'Nama barang wajib diisi.',
             'kategori.in'          => 'Pilih kategori dari daftar yang tersedia.',
@@ -470,6 +472,9 @@ class ProductController extends Controller
             'shipping_options.*.cost.integer'     => 'Ongkir harus berupa angka rupiah tanpa titik atau koma.',
             'shipping_options.*.cost.min'         => 'Ongkir tidak boleh negatif.',
             'shipping_options.*.cost.max'         => 'Ongkir maksimal Rp10.000.000.',
+            'ongkir_instan.integer'               => 'Tarif kurir instan harus berupa angka rupiah tanpa titik atau koma.',
+            'ongkir_instan.min'                   => 'Tarif kurir instan tidak boleh negatif.',
+            'ongkir_instan.max'                   => 'Tarif kurir instan maksimal Rp10.000.000.',
         ]);
     }
 
@@ -487,6 +492,8 @@ class ProductController extends Controller
             'grade'            => $request->grade,
             'description'      => $request->deskripsi,
             'shipping_options' => $shipping ?: null,
+            // Kosong = tidak menawarkan kurir instan; penjual luar Batam tidak bisa menawarkannya
+            'ongkir_instan'    => Auth::user()->isInBatam() && filled($request->input('ongkir_instan')) ? (int) $request->input('ongkir_instan') : null,
             ...$this->brandAttributes($request),
         ];
     }

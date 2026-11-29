@@ -406,6 +406,25 @@
         @endforeach
     </div>
     <button type="button" onclick="addShippingRow()" class="mt-2 max-w-full text-left text-sm font-semibold text-emerald-700 hover:underline">+ Tambah opsi pengiriman</button>
+
+    @if($sellerInBatam)
+        {{-- Kurir instan muncul otomatis di checkout untuk tujuan Dalam Batam kalau tarifnya diisi --}}
+        @php $instantError = $errors->product->first('ongkir_instan'); @endphp
+        <div class="mt-3 border-t border-slate-200 pt-3">
+            <label for="ongkir_instan" class="block text-sm font-semibold text-slate-700 mb-1">
+                Tarif kurir instan dalam Batam (Rp) <span class="font-normal text-slate-400">(opsional)</span>
+            </label>
+            <input type="number" id="ongkir_instan" name="ongkir_instan" value="{{ old('ongkir_instan', $product?->ongkir_instan) }}"
+                   min="0" max="10000000" step="500" inputmode="numeric" placeholder="Contoh: 15000"
+                   aria-describedby="ongkir_instan_hint" class="{{ $input }}">
+            <p id="ongkir_instan_hint" class="text-xs text-slate-500 mt-1 break-words">
+                Isi kalau kamu mau mengirim lewat GoSend, Grab Express, Lalamove, dll. Opsi "Kurir instan (dalam kota)" otomatis tampil di checkout untuk pembeli dengan tujuan Dalam Batam. Kosongkan kalau tidak melayani.
+            </p>
+            @if($instantError)
+                <p class="text-xs font-semibold text-rose-600 mt-1 break-words" role="alert">{{ $instantError }}</p>
+            @endif
+        </div>
+    @endif
 </fieldset>
 
 <template id="shippingRowTemplate">

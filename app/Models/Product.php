@@ -25,6 +25,7 @@ class Product extends Model
         'video_proof',
         'video_proof_path',
         'shipping_options',
+        'ongkir_instan',
         'status',
         'idempotency_key',
     ];
@@ -33,6 +34,7 @@ class Product extends Model
     {
         return [
             'shipping_options' => 'array',
+            'ongkir_instan'    => 'integer',
             'taken_down_at'    => 'datetime',
         ];
     }
@@ -53,6 +55,19 @@ class Product extends Model
     public function shippingOptions(): array
     {
         return $this->shipping_options ?? [];
+    }
+
+    // Tarif kurir instan dalam Batam: hanya berlaku selama lapak penjual di Batam (dicek ulang saat checkout)
+    public function instantShippingCost(): ?int
+    {
+        return $this->ongkir_instan !== null && $this->user?->isInBatam() ? (int) $this->ongkir_instan : null;
+    }
+
+    // Bisa dibeli lewat pengiriman: opsi kurir buatan penjual, atau kurir instan (khusus tujuan Dalam Batam).
+    // Tidak memuat relasi user supaya aman dipakai di daftar katalog; ongkir_instan hanya disimpan untuk penjual Batam.
+    public function offersShipping(): bool
+    {
+        return !empty($this->shippingOptions()) || $this->ongkir_instan !== null;
     }
 
     // Video Proof hasil unggahan penjual (disk public); produk lama mungkin hanya punya link di video_proof

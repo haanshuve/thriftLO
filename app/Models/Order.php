@@ -22,6 +22,10 @@ class Order extends Model
     // Kurir instan dalam kota: resi tidak wajib, ganti layanan + tautan lacak opsional
     public const KURIR_INSTAN = 'instan';
 
+    // Opsi checkout kurir instan (nilai shipping_option) dan label yang disimpan di orders.courier
+    public const INSTANT_OPTION = 'instan';
+    public const INSTANT_OPTION_LABEL = 'Kurir instan (dalam kota)';
+
     public const STATUS_LABELS = [
         self::AWAITING_SHIPMENT => 'Menunggu Dikirim',
         self::SHIPPED           => 'Sudah Dikirim',
@@ -150,6 +154,12 @@ class Order extends Model
     public function isInstant(): bool
     {
         return $this->kurir === self::KURIR_INSTAN;
+    }
+
+    // Pembeli memilih kurir instan saat checkout (form "Tandai dikirim" langsung memilihnya)
+    public function buyerChoseInstant(): bool
+    {
+        return $this->courier === self::INSTANT_OPTION_LABEL;
     }
 
     public function kurirLabel(): ?string

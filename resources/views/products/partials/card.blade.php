@@ -53,7 +53,7 @@
 
         <p class="mt-1 text-[11px] text-slate-500 truncate">{{ $canCod ? '📍' : '🚚' }} {{ $p->user->locationLabel() }} ·{{ $p->user->nama_toko ?? $p->user->name ?? 'Penjual' }}</p>
 
-        @php $canShipToo = $canCod && $isAvailable && !empty($p->shippingOptions()); @endphp
+        @php $canShipToo = $canCod && $isAvailable && $p->offersShipping(); @endphp
         @if($canShipToo || $p->hasVideoProof())
             <div class="mt-1.5 flex flex-wrap gap-1">
                 @if($canShipToo)

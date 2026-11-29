@@ -28,13 +28,15 @@ class OrderController extends Controller
         }
 
         $request->validate([
-            'shipping_option'   => 'required|integer|min:0',
+            // Indeks opsi buatan penjual, atau "instan" untuk kurir instan dalam Batam
+            'shipping_option'   => ['required', 'regex:/^(\d+|' . Order::INSTANT_OPTION . ')$/'],
             'shipping_address'  => 'required|string|max:500',
             // Tujuan dipilih pembeli, bukan ditebak dari teks alamat (menentukan boleh tidaknya kurir instan)
             'tujuan_pengiriman' => ['required', Rule::in([self::TUJUAN_BATAM, self::TUJUAN_LUAR])],
             'kecamatan'         => ['exclude_unless:tujuan_pengiriman,' . self::TUJUAN_BATAM, 'required', Rule::in(array_keys(Order::kecamatanOptions()))],
         ], [
             'shipping_option.required'   => 'Pilih salah satu opsi pengiriman.',
+            'shipping_option.regex'      => 'Pilih opsi pengiriman yang tersedia.',
             'shipping_address.required'  => 'Alamat pengiriman wajib diisi.',
             'shipping_address.max'       => 'Alamat pengiriman maksimal 500 karakter.',
             'tujuan_pengiriman.required' => 'Pilih tujuan pengiriman: Dalam Batam atau Luar Batam.',
@@ -81,6 +83,34 @@ class OrderController extends Controller
         return redirect()->route('bookings.index')->with('success', 'Pesanan ini sudah dibuat, jadi tidak dibuat dua kali. Total Rp' . number_format($existing->total_price, 0, ',', '.') . ' via ' . $existing->courier . '.');
     }
 
+    /**
+     * Opsi pengiriman yang dipilih pembeli. Kurir instan dibentuk sistem dari tarif penjual (ongkir_instan),
+     * hanya untuk penjual Batam dengan tujuan Dalam Batam; selain itu opsi buatan penjual sesuai indeksnya.
+     *
+     * @return array{courier: string, cost: int}
+     */
+    private function chosenShippingOption(Request $request, Product $product): array
+    {
+        if ((string) $request->shipping_option === Order::INSTANT_OPTION) {
+            $cost = $product->instantShippingCost();
+            if ($cost === null) {
+                throw ValidationException::withMessages(['shipping_option' => 'Kurir instan tidak tersedia untuk barang ini. Pilih opsi pengiriman lain.']);
+            }
+            if ($request->tujuan_pengiriman !== self::TUJUAN_BATAM) {
+                throw ValidationException::withMessages(['shipping_option' => 'Kurir instan hanya untuk tujuan Dalam Batam. Ganti tujuan atau pilih opsi pengiriman lain.']);
+            }
+
+            return ['courier' => Order::INSTANT_OPTION_LABEL, 'cost' => $cost];
+        }
+
+        $option = $product->shippingOptions()[(int) $request->shipping_option] ?? null;
+        if (!$option) {
+            throw ValidationException::withMessages(['shipping_option' => 'Pilih opsi pengiriman yang tersedia.']);
+        }
+
+        return $option;
+    }
+
     private function createOrder(Request $request, Product $product, string $formKey): ?Order
     {
         // Kunci baris produk supaya dua pembeli (atau booking COD) tidak bisa mengambil barang yang sama bersamaan
@@ -91,10 +121,7 @@ class OrderController extends Controller
                 return null;
             }
 
-            $option = $locked->shippingOptions()[(int) $request->shipping_option] ?? null;
-            if (!$option) {
-                throw ValidationException::withMessages(['shipping_option' => 'Pilih opsi pengiriman yang tersedia.']);
-            }
+            $option = $this->chosenShippingOption($request, $locked);
 
             $locked->update(['status' => 'Booked']);
 
