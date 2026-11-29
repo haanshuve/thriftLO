@@ -69,6 +69,9 @@ class Product extends Model
     // Jumlah foto per produk; foto pertama (urutan 0) jadi foto utama di katalog
     public const MAX_IMAGES = 5;
 
+    // Ukuran maksimal tiap foto produk (KB, satuan aturan validasi `max`). Form juga mengecilkan foto di browser sebelum upload.
+    public const MAX_IMAGE_KB = 5120;
+
     public function images()
     {
         return $this->hasMany(ProductImage::class)->orderBy('urutan')->orderBy('id');

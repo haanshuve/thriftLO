@@ -425,7 +425,7 @@ class ProductController extends Controller
             'grade'           => ['required', Rule::in(config('thriftlo.grades'))],
             // 1-5 foto; saat edit foto baru ditambahkan ke galeri lama (batas total dicek di updateGallery)
             'images'          => [$isNew ? 'required' : 'nullable', 'array', 'min:1', 'max:' . Product::MAX_IMAGES],
-            'images.*'        => ['required', 'file', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+            'images.*'        => ['required', 'file', 'image', 'mimes:jpeg,png,jpg,webp', 'max:' . Product::MAX_IMAGE_KB],
             'hapus_foto'      => [$isNew ? 'prohibited' : 'nullable', 'array', 'max:' . Product::MAX_IMAGES],
             // Video Proof wajib untuk barang baru; mov = rekaman kamera iPhone
             'video_proof'     => [$isNew ? 'required' : 'nullable', 'file', 'mimes:mp4,mov,webm', 'max:' . ($videoMaxMb * 1024)],
@@ -450,10 +450,10 @@ class ProductController extends Controller
             'images.max'           => 'Maksimal ' . Product::MAX_IMAGES . ' foto per produk.',
             'images.*.required'    => 'Foto produk gagal diunggah. Coba pilih ulang fotonya.',
             'images.*.file'        => 'Foto produk gagal diunggah. Coba pilih ulang fotonya.',
-            'images.*.uploaded'    => 'Foto produk gagal diunggah. Pastikan tiap foto tidak lebih dari 2MB.',
+            'images.*.uploaded'    => 'Foto produk gagal diunggah. Pastikan tiap foto tidak lebih dari ' . (Product::MAX_IMAGE_KB / 1024) . 'MB.',
             'images.*.image'       => 'Foto produk harus berupa gambar (JPG, PNG, atau WEBP).',
             'images.*.mimes'       => 'Foto produk harus berformat JPG, PNG, atau WEBP.',
-            'images.*.max'         => 'Ukuran tiap foto produk maksimal 2MB.',
+            'images.*.max'         => 'Ukuran tiap foto produk maksimal ' . (Product::MAX_IMAGE_KB / 1024) . 'MB.',
             'hapus_foto.array'     => 'Pilihan foto yang dihapus tidak valid. Muat ulang halaman lalu coba lagi.',
             'hapus_foto.max'       => 'Pilihan foto yang dihapus tidak valid. Muat ulang halaman lalu coba lagi.',
             'video_proof.required' => 'Video Proof wajib diunggah. Rekam video singkat yang menunjukkan kondisi asli barang.',

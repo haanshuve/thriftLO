@@ -393,7 +393,7 @@
                     <x-form-token />
 
                     @if($errors->product->any())
-                        <div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700" role="alert">
+                        <div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700 break-words" role="alert">
                             <p class="font-semibold">Barang belum tersimpan:</p>
                             <ul class="list-disc list-inside mt-0.5">
                                 @foreach($errors->product->all() as $error)

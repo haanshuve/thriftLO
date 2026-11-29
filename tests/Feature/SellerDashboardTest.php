@@ -34,7 +34,7 @@ class SellerDashboardTest extends TestCase
             'kategori' => 'Sepatu',
             'harga' => 650000,
             'grade' => 'Grade A (Like New)',
-            'images' => [UploadedFile::fake()->image('boots.jpg')->size(1900)], // foto HP mendekati batas 2MB
+            'images' => [UploadedFile::fake()->image('boots.jpg')->size(4800)], // foto HP mendekati batas 5MB
             'video_proof' => UploadedFile::fake()->create('boots.mp4', 20000, 'video/mp4'),
             'deskripsi' => 'Ukuran 42',
         ], $overrides);
@@ -120,7 +120,7 @@ class SellerDashboardTest extends TestCase
         $this->actingAs($seller)->from('/dashboard')
             ->post('/seller/product/store', $this->validProductPayload([
                 'kategori' => 'Kategori Ngawur',
-                'images' => [UploadedFile::fake()->image('besar.jpg')->size(3000)],
+                'images' => [UploadedFile::fake()->image('besar.jpg')->size(6000)],
             ]))
             ->assertRedirect('/dashboard')
             ->assertSessionHasErrorsIn('product', ['kategori', 'images.0']);
@@ -129,7 +129,7 @@ class SellerDashboardTest extends TestCase
 
         $this->actingAs($seller)->get('/dashboard')->assertOk()
             ->assertSee('Barang belum tersimpan')
-            ->assertSee('Ukuran tiap foto produk maksimal 2MB.')
+            ->assertSee('Ukuran tiap foto produk maksimal 5MB.')
             ->assertSee('value="Sepatu Boots Kulit"', false);
     }
 

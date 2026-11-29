@@ -4,7 +4,8 @@
     if (empty($shippingRows)) {
         $shippingRows = [['courier' => '', 'cost' => '']];
     }
-    $input = 'w-full border-slate-300 rounded-lg text-sm focus:border-emerald-500 focus:ring-emerald-500';
+    $inputBase = 'min-w-0 border-slate-300 rounded-lg text-sm focus:border-emerald-500 focus:ring-emerald-500';
+    $input = 'w-full ' . $inputBase;
 @endphp
 
 <div>
@@ -75,6 +76,7 @@
 
 @php
     $maxImages = \App\Models\Product::MAX_IMAGES;
+    $maxImageMb = \App\Models\Product::MAX_IMAGE_KB / 1024;
     // Foto yang sudah ada: kunci hapus_foto[] + url. Produk lama tanpa baris galeri memakai kunci khusus.
     $currentImages = [];
     if ($product) {
@@ -88,12 +90,12 @@
     $mainKey = $keptKeys[0] ?? null;
     $imagesError = $errors->product->first('images') ?: ($errors->product->first('images.*') ?: $errors->product->first('hapus_foto'));
 @endphp
-<div>
-    <div class="flex items-baseline justify-between gap-2 mb-1">
+<div class="min-w-0">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 mb-1">
         <label for="images" class="block text-sm font-semibold text-slate-700">
             Foto produk <span class="font-normal text-slate-400">(1–{{ $maxImages }} foto)</span>
         </label>
-        <p id="images_quota" class="text-xs font-semibold text-slate-500 tabular-nums" aria-live="polite">{{ count($keptKeys) }} dari {{ $maxImages }} foto</p>
+        <p id="images_quota" class="min-w-0 text-xs font-semibold text-slate-500 tabular-nums" aria-live="polite">{{ count($keptKeys) }} dari {{ $maxImages }} foto</p>
     </div>
     @if($currentImages)
         <ul class="mb-2 grid grid-cols-3 sm:grid-cols-5 gap-2" aria-label="Foto saat ini">
@@ -115,18 +117,19 @@
         </ul>
     @endif
     <input type="file" id="images" name="images[]" multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-           data-max-files="{{ $maxImages }}" data-max-bytes="{{ 2 * 1024 * 1024 }}" @unless($product) required @endunless
-           aria-describedby="images_hint images_quota images_error"
-           class="w-full text-sm text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100">
-    <p id="images_hint" class="text-xs text-slate-400 mt-1">
-        JPG, PNG, atau WEBP, maksimal 2MB per foto.
+           data-max-files="{{ $maxImages }}" data-max-bytes="{{ \App\Models\Product::MAX_IMAGE_KB * 1024 }}" @unless($product) required @endunless
+           aria-describedby="images_hint images_quota images_status images_error"
+           class="block w-full min-w-0 max-w-full text-sm text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100">
+    <p id="images_hint" class="text-xs text-slate-400 mt-1 break-words">
+        JPG, PNG, atau WEBP, maksimal {{ $maxImageMb }}MB per foto. Foto besar otomatis diperkecil sebelum diunggah.
         @if($product)
             Foto baru ditambahkan di belakang foto yang ada. Centang "Hapus" untuk membuang foto; foto pertama yang tersisa jadi foto utama.
         @else
             Foto pertama yang dipilih jadi foto utama di katalog.
         @endif
     </p>
-    <p id="images_error" class="text-xs font-semibold text-rose-600 mt-1 {{ $imagesError ? '' : 'hidden' }}" role="alert">{{ $imagesError }}</p>
+    <p id="images_status" class="text-xs font-medium text-emerald-700 mt-1 break-words hidden" role="status" aria-live="polite"></p>
+    <p id="images_error" class="text-xs font-semibold text-rose-600 mt-1 break-words {{ $imagesError ? '' : 'hidden' }}" role="alert">{{ $imagesError }}</p>
 </div>
 
 <script>
@@ -176,8 +179,9 @@
                         message = '"' + file.name + '" bukan JPG, PNG, atau WEBP.';
                         break;
                     }
-                    if (file.size > maxBytes) {
-                        message = '"' + file.name + '" berukuran ' + (file.size / 1048576).toFixed(1) + 'MB, maksimal 2MB per foto.';
+                    // Selama diperkecil ukuran akhirnya belum diketahui; dicek lagi setelah selesai
+                    if (!resizing && file.size > maxBytes) {
+                        message = '"' + file.name + '" berukuran ' + (file.size / 1048576).toFixed(1) + 'MB, maksimal {{ $maxImageMb }}MB per foto.';
                         break;
                     }
                 }
@@ -188,12 +192,123 @@
             return message === '';
         }
 
-        input.addEventListener('change', check);
+        // Pengecilan foto di browser: sisi terpanjang maks. 1600px, JPEG kualitas 0,82.
+        // Hanya untuk foto > 1MB atau > 1600px. Gagal/tidak didukung → file asli dipakai (tetap divalidasi 5MB).
+        const RESIZE_MAX_SIDE = 1600;
+        const RESIZE_MIN_BYTES = 1024 * 1024;
+        const RESIZE_QUALITY = 0.82;
+        const status = document.getElementById('images_status');
+        let resizing = false;
+        let resizeRun = 0;
+
+        const canResize = typeof HTMLCanvasElement !== 'undefined'
+            && typeof HTMLCanvasElement.prototype.toBlob === 'function'
+            && typeof DataTransfer === 'function';
+
+        // Gambar dibaca dengan orientasi EXIF diterapkan, supaya foto HP yang diputar tetap tegak
+        function decode(file) {
+            if (typeof createImageBitmap === 'function') {
+                return createImageBitmap(file, { imageOrientation: 'from-image' }).catch(function () { return decodeWithImg(file); });
+            }
+            return decodeWithImg(file);
+        }
+
+        function decodeWithImg(file) {
+            return new Promise(function (resolve, reject) {
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+                img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('decode')); };
+                img.src = url;
+            });
+        }
+
+        async function shrink(file) {
+            if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+            const source = await decode(file);
+            const width = source.naturalWidth || source.width;
+            const height = source.naturalHeight || source.height;
+            const longest = Math.max(width, height);
+            if (!width || !height || (file.size <= RESIZE_MIN_BYTES && longest <= RESIZE_MAX_SIDE)) {
+                if (source.close) source.close();
+                return file;
+            }
+
+            const scale = Math.min(1, RESIZE_MAX_SIDE / longest);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(width * scale);
+            canvas.height = Math.round(height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#fff'; // PNG/WEBP transparan jadi latar putih, bukan hitam
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+            if (source.close) source.close();
+
+            const blob = await new Promise(function (resolve) { canvas.toBlob(resolve, 'image/jpeg', RESIZE_QUALITY); });
+            // Hasil tidak lebih kecil dan dimensi sudah sesuai: tidak ada untungnya, pakai yang asli
+            if (!blob || (blob.size >= file.size && scale === 1)) return file;
+            const name = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+            return new File([blob], name, { type: 'image/jpeg', lastModified: file.lastModified });
+        }
+
+        function setBusy(busy) {
+            resizing = busy;
+            status.textContent = busy ? 'Memperkecil foto...' : '';
+            status.classList.toggle('hidden', !busy);
+            // Dicari saat dipakai: tombol submit dirender setelah partial ini
+            input.form.querySelectorAll('[type=submit]').forEach(function (button) {
+                // Hanya buka tombol yang dikunci di sini, bukan yang dikunci saat form dikirim
+                if (busy && !button.disabled) {
+                    button.disabled = true;
+                    button.dataset.resizeLock = '1';
+                } else if (!busy && button.dataset.resizeLock) {
+                    button.disabled = false;
+                    delete button.dataset.resizeLock;
+                }
+            });
+        }
+
+        async function onFilesChosen() {
+            const files = Array.from(input.files);
+            const run = ++resizeRun;
+            if (!canResize || files.length === 0) return;
+
+            setBusy(true);
+            try {
+                const results = [];
+                for (const file of files) {
+                    try {
+                        results.push(await shrink(file));
+                    } catch (e) {
+                        results.push(file); // gagal diperkecil: kirim file asli
+                    }
+                }
+                // Pilihan foto sudah berganti selama diproses: abaikan hasil lama
+                if (run !== resizeRun) return;
+                if (results.some(function (file, i) { return file !== files[i]; })) {
+                    const transfer = new DataTransfer();
+                    results.forEach(function (file) { transfer.items.add(file); });
+                    input.files = transfer.files;
+                }
+            } catch (e) {
+                // DataTransfer gagal: file asli tetap di input
+            } finally {
+                if (run === resizeRun) {
+                    setBusy(false);
+                    check();
+                }
+            }
+        }
+
+        input.addEventListener('change', function () {
+            onFilesChosen(); // menyalakan status "Memperkecil foto..." secara sinkron sebelum check()
+            check();
+        });
         existing.forEach(function (item) {
             item.querySelector('[data-remove-photo]').addEventListener('change', check);
         });
         input.form.addEventListener('submit', function (e) {
-            if (!check()) {
+            if (resizing || !check()) {
                 e.preventDefault();
                 input.focus();
             }
@@ -223,11 +338,11 @@
     <input type="file" id="video_proof" name="video_proof" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
            data-max-bytes="{{ $videoMaxMb * 1024 * 1024 }}" @unless($product) required @endunless
            aria-describedby="video_proof_hint video_proof_error"
-           class="w-full text-sm text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100">
-    <p id="video_proof_hint" class="text-xs text-slate-500 mt-1">
+           class="block w-full min-w-0 max-w-full text-sm text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100">
+    <p id="video_proof_hint" class="text-xs text-slate-500 mt-1 break-words">
         Rekam video singkat (maks. 60 detik) yang menunjukkan kondisi asli barang. MP4, MOV, atau WEBM, maksimal {{ $videoMaxMb }}MB.
     </p>
-    <p id="video_proof_error" class="text-xs font-semibold text-rose-600 mt-1 {{ $videoError ? '' : 'hidden' }}" role="alert">{{ $videoError }}</p>
+    <p id="video_proof_error" class="text-xs font-semibold text-rose-600 mt-1 break-words {{ $videoError ? '' : 'hidden' }}" role="alert">{{ $videoError }}</p>
 </div>
 
 <script>
@@ -270,12 +385,12 @@
 </div>
 
 <!-- Opsi pengiriman -->
-<fieldset class="rounded-lg border border-slate-200 p-3">
+<fieldset class="min-w-0 rounded-lg border border-slate-200 p-3">
     <legend class="px-1 text-sm font-semibold text-slate-700">
         Opsi pengiriman
         <span class="font-normal {{ $sellerInBatam ? 'text-slate-400' : 'text-rose-600' }}">{{ $sellerInBatam ? '(opsional)' : '(wajib, minimal 1)' }}</span>
     </legend>
-    <p class="text-xs text-slate-500 mb-2">
+    <p class="text-xs text-slate-500 mb-2 break-words">
         {{ $sellerInBatam
             ? 'Lapakmu di Batam, jadi pembeli bisa COD. Tambahkan pengiriman kalau mau melayani pembeli dari luar Batam.'
             : 'Lapakmu di luar Batam, jadi pembeli tidak bisa COD dan hanya bisa membeli lewat pengiriman.' }}
@@ -283,20 +398,20 @@
 
     <div id="shippingRows" class="space-y-2">
         @foreach(array_values($shippingRows) as $i => $row)
-            <div class="shipping-row flex gap-2">
-                <input type="text" name="shipping_options[{{ $i }}][courier]" value="{{ $row['courier'] ?? '' }}" maxlength="60" placeholder="Kurir, mis. JNE Reguler" aria-label="Nama kurir" class="flex-1 min-w-0 {{ $input }}">
-                <input type="number" name="shipping_options[{{ $i }}][cost]" value="{{ $row['cost'] ?? '' }}" min="0" step="500" inputmode="numeric" placeholder="Ongkir (Rp)" aria-label="Ongkir (Rp)" class="w-28 sm:w-32 {{ $input }}">
+            <div class="shipping-row flex min-w-0 gap-2">
+                <input type="text" name="shipping_options[{{ $i }}][courier]" value="{{ $row['courier'] ?? '' }}" maxlength="60" placeholder="Kurir, mis. JNE Reguler" aria-label="Nama kurir" class="flex-1 {{ $input }}">
+                <input type="number" name="shipping_options[{{ $i }}][cost]" value="{{ $row['cost'] ?? '' }}" min="0" step="500" inputmode="numeric" placeholder="Ongkir (Rp)" aria-label="Ongkir (Rp)" class="w-24 sm:w-32 shrink-0 {{ $inputBase }}">
                 <button type="button" onclick="removeShippingRow(this)" class="shrink-0 w-9 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 text-lg" aria-label="Hapus opsi pengiriman">&times;</button>
             </div>
         @endforeach
     </div>
-    <button type="button" onclick="addShippingRow()" class="mt-2 text-sm font-semibold text-emerald-700 hover:underline">+ Tambah opsi pengiriman</button>
+    <button type="button" onclick="addShippingRow()" class="mt-2 max-w-full text-left text-sm font-semibold text-emerald-700 hover:underline">+ Tambah opsi pengiriman</button>
 </fieldset>
 
 <template id="shippingRowTemplate">
-    <div class="shipping-row flex gap-2">
-        <input type="text" name="shipping_options[__INDEX__][courier]" maxlength="60" placeholder="Kurir, mis. J&T Ekonomi" aria-label="Nama kurir" class="flex-1 min-w-0 {{ $input }}">
-        <input type="number" name="shipping_options[__INDEX__][cost]" min="0" step="500" inputmode="numeric" placeholder="Ongkir (Rp)" aria-label="Ongkir (Rp)" class="w-28 sm:w-32 {{ $input }}">
+    <div class="shipping-row flex min-w-0 gap-2">
+        <input type="text" name="shipping_options[__INDEX__][courier]" maxlength="60" placeholder="Kurir, mis. J&T Ekonomi" aria-label="Nama kurir" class="flex-1 {{ $input }}">
+        <input type="number" name="shipping_options[__INDEX__][cost]" min="0" step="500" inputmode="numeric" placeholder="Ongkir (Rp)" aria-label="Ongkir (Rp)" class="w-24 sm:w-32 shrink-0 {{ $inputBase }}">
         <button type="button" onclick="removeShippingRow(this)" class="shrink-0 w-9 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 text-lg" aria-label="Hapus opsi pengiriman">&times;</button>
     </div>
 </template>

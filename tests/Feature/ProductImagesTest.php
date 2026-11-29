@@ -142,13 +142,54 @@ class ProductImagesTest extends TestCase
         $this->assertSame(0, Product::count());
     }
 
-    public function test_photo_larger_than_two_megabytes_is_rejected(): void
+    public function test_four_megabyte_photo_from_phone_is_accepted(): void
     {
         $this->actingAs($this->seller)
-            ->post(route('product.store'), $this->payload(['images' => [UploadedFile::fake()->image('besar.jpg')->size(2049)]]))
-            ->assertSessionHasErrorsIn('product', ['images.0' => 'Ukuran tiap foto produk maksimal 2MB.']);
+            ->post(route('product.store'), $this->payload(['images' => [UploadedFile::fake()->image('hp.jpg')->size(4096)]]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(1, Product::sole()->images()->count());
+    }
+
+    public function test_photo_larger_than_five_megabytes_is_rejected(): void
+    {
+        $this->actingAs($this->seller)
+            ->post(route('product.store'), $this->payload(['images' => [UploadedFile::fake()->image('besar.jpg')->size(6144)]]))
+            ->assertSessionHasErrorsIn('product', ['images.0' => 'Ukuran tiap foto produk maksimal 5MB.']);
 
         $this->assertSame(0, Product::count());
+    }
+
+    public function test_photo_just_above_five_megabytes_is_rejected(): void
+    {
+        $this->actingAs($this->seller)
+            ->post(route('product.store'), $this->payload(['images' => [UploadedFile::fake()->image('besar.jpg')->size(Product::MAX_IMAGE_KB + 1)]]))
+            ->assertSessionHasErrorsIn('product', ['images.0' => 'Ukuran tiap foto produk maksimal 5MB.']);
+    }
+
+    public function test_edit_accepts_four_megabyte_photo_and_rejects_six_megabyte_photo(): void
+    {
+        $product = $this->productWithThreePhotos();
+
+        $this->edit($product, ['images' => [UploadedFile::fake()->image('besar.jpg')->size(6144)]])
+            ->assertSessionHasErrorsIn('product', ['images.0' => 'Ukuran tiap foto produk maksimal 5MB.']);
+        $this->assertSame(3, $product->images()->count());
+
+        $this->edit($product, ['images' => [UploadedFile::fake()->image('hp.jpg')->size(4096)]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(4, $product->images()->count());
+    }
+
+    public function test_form_tells_seller_the_five_megabyte_limit_and_auto_resize(): void
+    {
+        $product = $this->productWithThreePhotos();
+
+        $this->actingAs($this->seller)->get(route('product.edit', $product->id))->assertOk()
+            ->assertSee('maksimal 5MB per foto', false)
+            ->assertSee('data-max-bytes="' . (5 * 1024 * 1024) . '"', false)
+            ->assertSee('id="images_status"', false)
+            ->assertSee('Memperkecil foto...')
+            ->assertDontSee('2MB');
     }
 
     // --- Edit barang ---
