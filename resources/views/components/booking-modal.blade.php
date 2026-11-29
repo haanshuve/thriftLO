@@ -39,7 +39,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 
-<div id="bookingModal" class="fixed inset-0 bg-slate-900/60 hidden items-end sm:items-center justify-center z-50 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="bookingTitle">
+<div id="bookingModal" class="fixed inset-0 bg-slate-900/60 hidden items-end sm:items-center justify-center z-[60] sm:p-4" role="dialog" aria-modal="true" aria-labelledby="bookingTitle">
     <div class="animate-fade-up bg-white dark:bg-slate-900 w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 shadow-xl max-h-[92vh] overflow-y-auto">
         <div class="flex justify-between items-start gap-3 mb-3">
             <div>
@@ -100,6 +100,7 @@
                         <button type="button" id="btnMidpoint" disabled title="Aktif setelah lokasimu dan lokasi acuan penjual diketahui" class="h-9 px-2 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-[11px] sm:text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed">⚖️ Titik tengah</button>
                         <button type="button" id="btnSellerPoint" disabled class="h-9 px-2 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-[11px] sm:text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed">🏬 Pakai lokasi acuan penjual</button>
                     </div>
+                    <p id="meetingGeoStatus" class="mt-2 hidden rounded-lg border px-3 py-2 text-xs font-semibold" role="status" aria-live="polite"></p>
                     <p id="meetingDistance" class="mt-2 text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums" aria-live="polite"></p>
                     <p id="meetingFairness" class="mt-1 hidden rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-900 dark:text-amber-200" role="status"></p>
                     <p id="meetingError" class="mt-1 hidden text-xs font-semibold text-rose-600 dark:text-rose-400" role="alert"></p>
@@ -209,6 +210,8 @@
         let autoNote = '';      // keterangan yang diisi otomatis dari nama tempat (boleh ditimpa saran berikutnya)
         let selectedName = null;
         let geoAsked = false, geoDenied = false;
+        let locating = false;   // permintaan dari tombol "Gunakan lokasi saya" sedang berjalan
+        const PICKED_LABEL = 'Titik pilihanmu';
 
         // Haversine, jari-jari bumi 6371 km (sama dengan App\Support\GeoPoint)
         function distanceKm(a, b) {
@@ -339,8 +342,31 @@
                 attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
             }).addTo(map);
             pin = L.marker(center, { draggable: true, autoPan: true, keyboard: true, title: 'Titik ketemuan' }).addTo(map);
-            pin.on('dragend', () => { touched = true; const p = pin.getLatLng(); setPoint(p.lat, p.lng, false); });
-            map.on('click', e => { touched = true; setPoint(e.latlng.lat, e.latlng.lng, false); });
+            // 'drag' juga didengar: di iOS gerakan sentuh bisa batal (touchcancel) tanpa 'dragend'
+            pin.on('drag dragend', () => { const p = pin.getLatLng(); pickedByUser(p.lat, p.lng, false); });
+            map.on('click', e => pickedByUser(e.latlng.lat, e.latlng.lng, false));
+        }
+
+        // Pembeli memindahkan pin sendiri (geser, ketuk peta, "Gunakan lokasi saya", titik tengah tanpa tempat
+        // populer): pilihan kartu saran dilepas, dan keterangan yang tadinya diisi otomatis dari nama saran
+        // diganti "Titik pilihanmu" supaya ringkasan tidak lagi menyebut tempat saran. Keterangan ketikan
+        // pembeli sendiri tidak diubah.
+        function pickedByUser(lat, lng, pan) {
+            touched = true;
+            setPoint(lat, lng, pan);
+            const note = el('lokasi_cod');
+            if (note.value.trim() === '' || note.value === autoNote) {
+                note.value = PICKED_LABEL;
+                autoNote = note.value;
+                updateLokasiCodCounter();
+            }
+        }
+
+        // Ringkasan dan server memakai posisi pin terakhir, apa pun event yang sempat terlewat
+        function syncFromPin() {
+            if (!pin || !point) return;
+            const p = pin.getLatLng();
+            if (Math.abs(p.lat - point.lat) > 1e-7 || Math.abs(p.lng - point.lng) > 1e-7) pickedByUser(p.lat, p.lng, false);
         }
 
         // Pilih tempat: pasang pin, dan isi keterangan dengan namanya kalau keterangan masih kosong/otomatis
@@ -411,38 +437,99 @@
                 });
         }
 
-        // Minta lokasi pembeli. moveTo: tombol "Gunakan lokasi saya" juga memindahkan pin ke lokasi pembeli
-        function locateBuyer(moveTo) {
-            if (!navigator.geolocation) {
+        // Pesan hasil "Gunakan lokasi saya". Elemen terpisah dari #meetingError karena render() mengosongkan
+        // #meetingError setiap kali saran/jarak dihitung ulang, sehingga pesan gagal dulu langsung hilang.
+        const GEO_STYLES = {
+            info: 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300',
+            ok: 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300',
+            error: 'border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300',
+        };
+        function geoStatus(kind, text) {
+            const box = el('meetingGeoStatus');
+            box.className = 'mt-2 rounded-lg border px-3 py-2 text-xs font-semibold ' + (GEO_STYLES[kind] || '') + (text ? '' : ' hidden');
+            box.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+            box.textContent = text;
+        }
+
+        const GEO_TIMEOUT_MS = 15000;
+        const GEO_ERRORS = {
+            1: 'Izin lokasi ditolak. Izinkan akses lokasi untuk situs ini (iPhone: Pengaturan → Privasi & Keamanan → Layanan Lokasi → Safari → "Saat Menggunakan App"), lalu tekan lagi. Atau geser pin / ketuk peta.',
+            2: 'Lokasimu tidak bisa ditemukan (sinyal GPS lemah atau Layanan Lokasi mati). Coba lagi, atau geser pin / ketuk peta.',
+            3: 'Pencarian lokasi terlalu lama. Coba lagi di tempat terbuka, atau geser pin / ketuk peta.',
+        };
+        let geoRequest = 0;     // jawaban permintaan lama (mis. sesudah batas waktu) diabaikan
+
+        // Minta lokasi pembeli. fromButton: dipanggil langsung dari klik tombol (user gesture, wajib di iOS),
+        // pin ikut dipindahkan, dan hasilnya selalu dilaporkan. Tanpa fromButton: permintaan diam-diam saat
+        // popup dibuka, hanya kalau izin sudah pernah diberikan.
+        function locateBuyer(fromButton) {
+            const button = el('btnUseMyLocation');
+            if (fromButton && locating) { geoStatus('info', 'Masih mencari lokasimu…'); return; }
+            if (!window.isSecureContext || !navigator.geolocation) {
                 geoDenied = true;
-                if (moveTo) {
-                    el('meetingError').textContent = 'Browser ini tidak mendukung deteksi lokasi. Pilih saran atau geser pin secara manual.';
-                    el('meetingError').classList.remove('hidden');
+                if (fromButton) {
+                    geoStatus('error', !window.isSecureContext
+                        ? 'Lokasi hanya bisa dideteksi di halaman https. Geser pin atau ketuk peta untuk memilih titik.'
+                        : 'Browser ini tidak mendukung deteksi lokasi. Geser pin atau ketuk peta untuk memilih titik.');
                 }
                 return;
             }
-            const button = el('btnUseMyLocation');
-            button.disabled = true;
+
+            const seq = ++geoRequest;
+            const done = () => {
+                if (seq !== geoRequest) return false;
+                clearTimeout(watchdog);
+                if (fromButton) { locating = false; button.removeAttribute('aria-busy'); button.textContent = '📍 Gunakan lokasi saya'; }
+                return true;
+            };
+            // Cadangan: iOS kadang tidak memanggil callback apa pun (mis. dialog izin ditutup)
+            const watchdog = setTimeout(() => {
+                if (!done()) return;
+                geoRequest++;
+                if (fromButton) geoStatus('error', GEO_ERRORS[3]);
+            }, GEO_TIMEOUT_MS + 3000);
+
+            if (fromButton) {
+                locating = true;
+                button.setAttribute('aria-busy', 'true');
+                button.textContent = '⏳ Mencari…';
+                geoStatus('info', 'Mencari lokasimu… Kalau muncul permintaan izin, pilih "Izinkan".');
+            }
+
             navigator.geolocation.getCurrentPosition(pos => {
-                button.disabled = false;
+                if (!done()) return;
                 geoDenied = false;
-                setBuyer(pos.coords.latitude, pos.coords.longitude);
-                if (moveTo) { touched = true; setPoint(pos.coords.latitude, pos.coords.longitude, true); }
+                const lat = pos.coords.latitude, lng = pos.coords.longitude;
+                setBuyer(lat, lng);
+                if (fromButton) {
+                    pickedByUser(lat, lng, true);
+                    if (map) map.setView([lat, lng], Math.max(map.getZoom(), 15));
+                    const accuracy = Math.round(pos.coords.accuracy || 0);
+                    geoStatus(inBatam({ lat: lat, lng: lng }) ? 'ok' : 'error', inBatam({ lat: lat, lng: lng })
+                        ? 'Pin dipindahkan ke lokasimu' + (accuracy ? ' (akurasi ±' + accuracy + ' m)' : '') + '. Geser lagi kalau kurang pas.'
+                        : 'Lokasimu terdeteksi di luar Batam. Geser pin ke titik ketemuan di Batam.');
+                } else {
+                    render();
+                }
                 loadSuggestions();
             }, err => {
-                button.disabled = false;
+                if (!done()) return;
                 geoDenied = true;
                 render();
                 loadSuggestions();
-                if (!moveTo) return; // permintaan otomatis yang ditolak: cukup lanjut dengan saran dari lokasi penjual
-                const messages = {
-                    1: 'Izin lokasi ditolak. Izinkan akses lokasi di browser, atau pilih saran/geser pin secara manual.',
-                    2: 'Lokasimu tidak bisa ditemukan. Pilih saran atau geser pin secara manual.',
-                    3: 'Pencarian lokasi terlalu lama. Coba lagi, atau pilih saran/geser pin secara manual.',
-                };
-                el('meetingError').textContent = messages[err.code] || 'Lokasimu tidak bisa dideteksi. Pilih saran atau geser pin secara manual.';
-                el('meetingError').classList.remove('hidden');
-            }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+                // Permintaan otomatis yang gagal: cukup lanjut dengan saran dari lokasi penjual
+                if (fromButton) geoStatus('error', GEO_ERRORS[err.code] || 'Lokasimu tidak bisa dideteksi. Geser pin atau ketuk peta.');
+            }, { enableHighAccuracy: true, timeout: GEO_TIMEOUT_MS, maximumAge: 30000 });
+        }
+
+        // Saat popup dibuka, lokasi hanya diminta diam-diam kalau izinnya sudah "granted". Tanpa itu, dialog
+        // izin baru muncul saat tombol ditekan; permintaan otomatis yang menggantung dulu membuat tombolnya
+        // terkunci di iOS.
+        function locateIfAllowed() {
+            if (!window.isSecureContext || !navigator.geolocation || !navigator.permissions || !navigator.permissions.query) return;
+            navigator.permissions.query({ name: 'geolocation' })
+                .then(result => { if (result.state === 'granted' && !buyer && !locating) locateBuyer(false); })
+                .catch(() => {});
         }
 
         // Dipanggil setiap popup dibuka untuk barang tertentu
@@ -484,16 +571,17 @@
             // Saran dimuat dulu (dari lokasi penjual, atau lokasi pembeli yang sudah diketahui), lalu lokasi
             // pembeli diminta otomatis sekali per halaman; kalau diizinkan, saran dihitung ulang dengan adil.
             loadSuggestions();
+            if (!locating) geoStatus('info', '');
             if (!buyer && !geoAsked) {
                 geoAsked = true;
-                locateBuyer(false);
+                locateIfAllowed();
             }
         }
 
         el('btnSellerPoint').addEventListener('click', () => {
             if (!seller) return;
-            touched = true;
-            setPoint(seller.lat, seller.lng, true);
+            if (seller.label) { touched = true; choose({ lat: seller.lat, lng: seller.lng, name: seller.label }); map && map.panTo([seller.lat, seller.lng]); }
+            else pickedByUser(seller.lat, seller.lng, true);
         });
         el('btnMidpoint').addEventListener('click', () => {
             if (!(seller && buyer)) return;
@@ -509,7 +597,7 @@
                 choose(nearest.spot);
                 el('suggestionStatus').textContent = 'Titik tengah digeser ke ' + nearest.spot.name + ' (' + fmt(nearest.km) + ' km dari titik tengah).';
             } else {
-                setPoint(mid.lat, mid.lng, true);
+                pickedByUser(mid.lat, mid.lng, true);
                 el('suggestionStatus').textContent = 'Tidak ada tempat populer dalam ' + snapKm + ' km dari titik tengah. Cek lagi tempatnya di peta, ya.';
             }
         });
@@ -531,12 +619,14 @@
             });
             root.querySelector('[data-cod-map-label]').textContent = label;
             root.querySelector('[data-cod-map-frame]').setAttribute('aria-label', 'Peta titik ketemuan: ' + label);
-            root.querySelector('[data-cod-map-link]').href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.lat + ',' + p.lng);
+            root.querySelector('[data-cod-map-link]').href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.lat.toFixed(7) + ',' + p.lng.toFixed(7));
         }
 
         return {
             reset: reset,
             problem: problem,
+            sync: syncFromPin,
+            point: () => point && { lat: point.lat, lng: point.lng },
             summary: function (label) {
                 drawStaticMap(document.getElementById('summaryMap'), point, label);
                 el('summaryCoords').textContent = point.lat.toFixed(5) + ', ' + point.lng.toFixed(5);
@@ -560,6 +650,7 @@
     function goToBookingStep(step) {
         // Titik ketemuan dan jadwal wajib valid sebelum lanjut ke ringkasan
         if (step > 1) {
+            meeting.sync();
             const problem = meeting.problem();
             if (problem) {
                 const error = document.getElementById('meetingError');
@@ -574,7 +665,7 @@
             }
             const rupiah = n => 'Rp' + Number(n).toLocaleString('id-ID');
             const when = new Date(document.getElementById('waktu_cod').value);
-            const label = document.getElementById('lokasi_cod').value.trim();
+            const label = document.getElementById('lokasi_cod').value.trim() || 'Titik pilihanmu';
             document.getElementById('summaryProduct').textContent = document.getElementById('modalProductName').value;
             document.getElementById('summaryLocation').textContent = label;
             document.getElementById('summarySchedule').textContent = when.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
@@ -619,6 +710,7 @@
 
     // Loading state: kunci tombol supaya booking tidak terkirim dua kali
     document.getElementById('bookingForm').addEventListener('submit', function () {
+        meeting.sync(); // koordinat yang dikirim = posisi pin terakhir
         const button = document.getElementById('bookingSubmit');
         button.disabled = true;
         button.innerHTML = '<svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".3" stroke-width="3"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg> ' + @json($simulatedPayment ? 'Memproses pembayaran...' : 'Membuat QRIS...');

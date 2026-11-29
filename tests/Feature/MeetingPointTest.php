@@ -262,6 +262,52 @@ class MeetingPointTest extends TestCase
             ->assertSee('data-seller-lng="104.0529"', false);
     }
 
+    public function test_use_my_location_button_is_clickable_and_reports_result(): void
+    {
+        $html = $this->actingAs($this->buyer)->get(route('product.show', $this->product()))->assertOk()->getContent();
+
+        // Tombol tidak dikunci sejak awal; dulu permintaan lokasi otomatis yang menggantung (dialog izin iOS
+        // belum dijawab) membuatnya disabled terus
+        $this->assertMatchesRegularExpression('/<button type="button" id="btnUseMyLocation"(?![^>]*\sdisabled[\s>])[^>]*>/', $html);
+        // Lokasi diminta dari klik tombol (user gesture); saat popup dibuka hanya kalau izin sudah "granted"
+        $this->assertStringContainsString("addEventListener('click', () => locateBuyer(true))", $html);
+        $this->assertStringContainsString("result.state === 'granted'", $html);
+        $this->assertStringContainsString('enableHighAccuracy: true, timeout: GEO_TIMEOUT_MS', $html);
+        // Hasil (berhasil/ditolak/gagal) tampil di elemen tersendiri yang tidak dihapus render()
+        $this->assertStringContainsString('id="meetingGeoStatus"', $html);
+        $this->assertStringContainsString('Izin lokasi ditolak.', $html);
+        $this->assertStringContainsString('Pencarian lokasi terlalu lama.', $html);
+        // Popup di atas navbar, navigasi bawah (z-40), dan gelembung chat (z-50)
+        $this->assertStringContainsString('id="bookingModal" class="fixed inset-0 bg-slate-900/60 hidden items-end sm:items-center justify-center z-[60]', $html);
+    }
+
+    public function test_summary_and_submit_use_last_pin_position(): void
+    {
+        $html = $this->actingAs($this->buyer)->get(route('product.show', $this->product()))->assertOk()->getContent();
+
+        // Geser pin, ketuk peta, dan "Gunakan lokasi saya" lewat pickedByUser: pilihan kartu saran dilepas,
+        // keterangan otomatis jadi "Titik pilihanmu"; ringkasan & submit membaca ulang posisi pin
+        $this->assertStringContainsString("pin.on('drag dragend'", $html);
+        $this->assertStringContainsString("map.on('click', e => pickedByUser(", $html);
+        $this->assertStringContainsString("const PICKED_LABEL = 'Titik pilihanmu'", $html);
+        $this->assertSame(2, substr_count($html, 'meeting.sync()'), 'sinkron sebelum ringkasan dan sebelum submit');
+    }
+
+    public function test_booking_stores_exact_custom_pin_and_label(): void
+    {
+        // Titik bebas (bukan tempat populer) di antara Baloi dan lokasi acuan penjual
+        $this->book($this->product(), [
+            'lokasi_cod' => 'Titik pilihanmu',
+            'meeting_latitude' => 1.1337076, 'meeting_longitude' => 104.0280123,
+            'buyer_latitude' => self::BALOI[0], 'buyer_longitude' => self::BALOI[1],
+        ])->assertSessionHasNoErrors();
+
+        $booking = Booking::sole();
+        $this->assertSame('Titik pilihanmu', $booking->cod_location);
+        $this->assertEqualsWithDelta(1.1337076, (float) $booking->meeting_latitude, 1e-7);
+        $this->assertEqualsWithDelta(104.0280123, (float) $booking->meeting_longitude, 1e-7);
+    }
+
     public function test_popup_without_seller_reference_point_has_no_seller_coordinates(): void
     {
         $seller = User::factory()->create(['role' => 'penjual', 'seller_status' => 'verified', 'lokasi_lapak' => 'Nagoya']);
