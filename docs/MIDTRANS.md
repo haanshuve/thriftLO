@@ -40,6 +40,7 @@ Isi nilainya hanya di `.env` server, **jangan pernah di-commit**.
 |---|---|---|
 | `PAYMENT_DRIVER` | Ya | `simulation` (default) atau `midtrans` |
 | `MIDTRANS_SERVER_KEY` | Ya | Server key dari dashboard Midtrans. Kunci sandbox lama berawalan `SB-Mid-server-`; akun yang lebih baru bisa mendapat kunci sandbox tanpa awalan `SB-`, jadi mode ditentukan `MIDTRANS_IS_PRODUCTION`, bukan awalan kunci |
+| `MIDTRANS_SIGNATURE_KEY` | Ya (sangat disarankan) | **Signature Secret Key** untuk memverifikasi webhook. Kalau kosong, webhook memakai `MIDTRANS_SERVER_KEY` (cara lama), yang langsung gagal begitu kedua kunci berbeda |
 | `MIDTRANS_CLIENT_KEY` | Tidak | Client key. Saat ini tidak dipakai (QRIS Core API cukup server key), boleh diisi untuk kebutuhan nanti |
 | `MIDTRANS_IS_PRODUCTION` | Ya | `false` untuk sandbox, `true` untuk production |
 | `MIDTRANS_QRIS_ACQUIRER` | Tidak | `gopay` (default) atau `airpay shopee` |
@@ -47,7 +48,16 @@ Isi nilainya hanya di `.env` server, **jangan pernah di-commit**.
 | `APP_URL` | Ya | Harus `https://thriftlo.my.id` di server, karena dipakai untuk URL webhook |
 | `SUBSCRIPTION_SIMULATION` | Tidak | Langganan penjual (masih simulasi, lihat tabel di atas) |
 
-Kunci diambil dari dashboard Midtrans: **Settings → Access Keys**. Akun sandbox dan production punya kunci berbeda.
+### Dua kunci: Server Key dan Signature Secret Key
+
+| Kunci | Dipakai untuk | Di thriftLO |
+|---|---|---|
+| **Server Key** | Memanggil API Midtrans (membuat charge QRIS, cek status transaksi) | `MIDTRANS_SERVER_KEY` |
+| **Signature Secret Key** | Menghitung `signature_key` di setiap notifikasi (webhook) | `MIDTRANS_SIGNATURE_KEY` |
+
+- Keduanya diambil dari dashboard Midtrans: **Settings → Access Keys**.
+- Sejak 28 Oktober 2026 Midtrans menandatangani notifikasi dengan Signature Secret Key, bukan Server Key. Keduanya bernilai sama sampai salah satunya diganti (generate Server Key baru atau regenerate Signature Secret Key). Setelah itu, webhook yang masih memakai Server Key akan menolak semua notifikasi, sehingga pembayaran tidak pernah tercatat lunas.
+- **Sandbox dan Production punya kunci sendiri-sendiri** (Server Key, Client Key, dan Signature Secret Key masing-masing). Ambil dari dashboard environment yang sesuai; jangan mencampur kunci sandbox dengan production.
 
 ---
 
@@ -66,7 +76,7 @@ https://thriftlo.my.id/payments/midtrans/notification
 
 ### Keamanan webhook
 
-- **Signature:** setiap notifikasi diverifikasi `signature_key = SHA512(order_id + status_code + gross_amount + MIDTRANS_SERVER_KEY)` dengan perbandingan waktu-konstan (`hash_equals`). Signature salah atau server key kosong → `403`.
+- **Signature:** setiap notifikasi diverifikasi `signature_key = SHA512(order_id + status_code + gross_amount + Signature Secret Key)` dengan perbandingan waktu-konstan (`hash_equals`). Kuncinya `MIDTRANS_SIGNATURE_KEY`, atau `MIDTRANS_SERVER_KEY` kalau yang pertama kosong. Signature salah atau kedua kunci kosong → `403`.
 - **Nominal & status:** `gross_amount` harus sama dengan biaya booking; `settlement`/`capture` harus ber-`status_code` 200. Kalau tidak → `422`.
 - **Idempotent:** baris booking dikunci dan status awal dicek ulang, jadi notifikasi ganda atau yang datang tidak berurutan tidak memproses dua kali (lunas tetap lunas; `expire` yang datang belakangan tidak membatalkan pembayaran).
 - **Respons tanpa detail:** isi respons selalu generik (`{"status":"ok"}`, `{"message":"Forbidden"}`, `{"message":"Unprocessable"}`). Alasan penolakan dan hasil proses hanya dicatat di log (`storage/logs/laravel.log`).
@@ -77,11 +87,12 @@ https://thriftlo.my.id/payments/midtrans/notification
 ## 4. Mengaktifkan Midtrans sandbox
 
 1. Daftar/masuk ke dashboard Midtrans, pilih environment **Sandbox**.
-2. Ambil server key (dan client key) dari **Settings → Access Keys**.
+2. Ambil Server Key dan Signature Secret Key (dan client key kalau perlu) dari **Settings → Access Keys** di dashboard **Sandbox**.
 3. Di `.env` server:
    ```
    PAYMENT_DRIVER=midtrans
    MIDTRANS_SERVER_KEY=<server key sandbox>
+   MIDTRANS_SIGNATURE_KEY=<signature secret key sandbox>
    MIDTRANS_IS_PRODUCTION=false
    ```
 4. Isi **Notification URL** (bagian 3) di dashboard sandbox.
@@ -94,7 +105,7 @@ https://thriftlo.my.id/payments/midtrans/notification
    ```
    php artisan thriftlo:payment-check
    ```
-   Harus tanpa `PERINGATAN`. Kunci hanya ditampilkan 4 karakter awal. Exit code `1` kalau ada peringatan.
+   Harus tanpa `PERINGATAN`. Kunci hanya ditampilkan 4 karakter awal (Signature Secret Key juga panjangnya, untuk dicocokkan dengan dashboard). Ada peringatan kalau `MIDTRANS_SIGNATURE_KEY` kosong atau sama dengan server key. Exit code `1` kalau ada peringatan.
 7. Pastikan scheduler berjalan (`* * * * * php artisan schedule:run`). `thriftlo:release-expired-payments` tiap menit melepas booking yang QR-nya kedaluwarsa kalau webhook `expire` tidak sampai.
 
 ### Uji sandbox
@@ -106,11 +117,11 @@ https://thriftlo.my.id/payments/midtrans/notification
 3. Kembali ke halaman bayar: status berubah otomatis setelah webhook diterima, dan booking masuk **Tiket Saya**.
 4. Cek di dashboard Midtrans (**Transactions**) bahwa notifikasi terkirim dengan respons `200`.
 5. Uji juga: biarkan QR kedaluwarsa (`MIDTRANS_EXPIRY_MINUTES`), barang harus kembali tersedia.
-6. Kalau status tidak berubah: periksa `storage/logs/laravel.log` (signature/nominal ditolak?), pastikan `APP_URL` https dan Notification URL sudah benar.
+6. Kalau status tidak berubah: periksa `storage/logs/laravel.log`. Kalau tertulis "signature tidak valid", hampir pasti `MIDTRANS_SIGNATURE_KEY` salah atau kosong. Pastikan juga `APP_URL` https dan Notification URL sudah benar.
 
 ### Pindah ke production
 
-Ganti ke kunci production, `MIDTRANS_IS_PRODUCTION=true`, isi Notification URL di dashboard **production**, lalu jalankan `php artisan thriftlo:payment-check`. Perintah ini memberi peringatan kalau `APP_ENV=production` masih memakai mode sandbox (`MIDTRANS_IS_PRODUCTION=false`) atau kunci berawalan `SB-`, dan kalau `MIDTRANS_IS_PRODUCTION=true` tapi kuncinya berawalan `SB-`. Kunci tanpa awalan `SB-` tidak bisa dipastikan sandbox atau production dari bentuknya, jadi pastikan sendiri kunci diambil dari dashboard environment yang benar.
+Ganti `MIDTRANS_SERVER_KEY` dan `MIDTRANS_SIGNATURE_KEY` ke kunci dari dashboard **production** (bukan kunci sandbox), `MIDTRANS_IS_PRODUCTION=true`, isi Notification URL di dashboard **production**, lalu jalankan `php artisan thriftlo:payment-check`. Perintah ini memberi peringatan kalau `APP_ENV=production` masih memakai mode sandbox (`MIDTRANS_IS_PRODUCTION=false`) atau kunci berawalan `SB-`, dan kalau `MIDTRANS_IS_PRODUCTION=true` tapi kuncinya berawalan `SB-`. Kunci tanpa awalan `SB-` tidak bisa dipastikan sandbox atau production dari bentuknya, jadi pastikan sendiri kunci diambil dari dashboard environment yang benar.
 
 ---
 
@@ -120,10 +131,10 @@ Ganti ke kunci production, `MIDTRANS_IS_PRODUCTION=true`, isi Notification URL d
 PAYMENT_DRIVER=simulation
 ```
 
-lalu `php artisan config:clear` (dan `config:cache` kalau dipakai). Kunci Midtrans boleh tetap di `.env`; tidak dipakai selama driver `simulation`. Booking yang sedang menunggu pembayaran Midtrans tetap bisa lunas lewat webhook, atau dilepas otomatis saat kedaluwarsa.
+lalu `php artisan config:clear` (dan `config:cache` kalau dipakai). Kunci Midtrans (termasuk `MIDTRANS_SIGNATURE_KEY`) boleh tetap di `.env`; tidak dipakai selama driver `simulation`. Booking yang sedang menunggu pembayaran Midtrans tetap bisa lunas lewat webhook, atau dilepas otomatis saat kedaluwarsa.
 
 ---
 
 ## 6. Test
 
-Test tidak pernah memanggil API Midtrans sungguhan: `phpunit.xml` memaksa `PAYMENT_DRIVER=simulation` dan `MIDTRANS_SERVER_KEY` kosong, gateway diganti fake di `tests/Feature/MidtransCheckoutTest.php`, dan webhook diuji dengan payload sintetis bertanda tangan kunci palsu (`tests/Feature/MidtransNotificationTest.php`). Command diuji di `tests/Feature/PaymentCheckCommandTest.php`.
+Test tidak pernah memanggil API Midtrans sungguhan: `phpunit.xml` memaksa `PAYMENT_DRIVER=simulation` serta `MIDTRANS_SERVER_KEY` dan `MIDTRANS_SIGNATURE_KEY` kosong, gateway diganti fake di `tests/Feature/MidtransCheckoutTest.php`, dan webhook diuji dengan payload sintetis bertanda tangan kunci palsu (`tests/Feature/MidtransNotificationTest.php`). Command diuji di `tests/Feature/PaymentCheckCommandTest.php`.

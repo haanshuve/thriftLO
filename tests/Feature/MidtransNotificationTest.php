@@ -90,6 +90,29 @@ class MidtransNotificationTest extends TestCase
         $this->assertSame(Booking::FEE_PENDING, $booking->fresh()->fee_status);
     }
 
+    public function test_signature_secret_key_is_used_instead_of_server_key_when_set(): void
+    {
+        $booking = $this->awaitingBooking();
+        config(['midtrans.signature_key' => 'test-signature-secret-key']); // beda dari server key (self::KEY)
+
+        // Ditandatangani dengan server key: ditolak, tanpa perubahan
+        $this->notify('settlement')->assertForbidden()->assertExactJson(['message' => 'Forbidden']);
+        $this->assertSame(Booking::FEE_PENDING, $booking->fresh()->fee_status);
+
+        // Ditandatangani dengan Signature Secret Key: diterima
+        $this->notify('settlement', [], 'test-signature-secret-key')->assertOk()->assertExactJson(['status' => 'ok']);
+        $this->assertSame(Booking::FEE_PAID, $booking->fresh()->fee_status);
+    }
+
+    public function test_empty_signature_key_falls_back_to_server_key(): void
+    {
+        $booking = $this->awaitingBooking();
+        config(['midtrans.signature_key' => '']);
+
+        $this->notify('settlement')->assertOk();
+        $this->assertSame(Booking::FEE_PAID, $booking->fresh()->fee_status);
+    }
+
     public function test_webhook_rejects_everything_when_server_key_is_not_configured(): void
     {
         $booking = $this->awaitingBooking();

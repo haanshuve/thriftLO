@@ -7,6 +7,14 @@ return [
     | PAYMENT_DRIVER=midtrans (lihat config/payment.php). Sandbox: is_production=false.
     */
     'server_key'    => env('MIDTRANS_SERVER_KEY'),
+
+    /*
+    | Signature Secret Key: kunci terpisah yang dipakai Midtrans untuk menandatangani notifikasi
+    | (signature_key webhook). Server Key tetap dipakai untuk charge/status API. Kalau kosong,
+    | webhook memakai server_key (perilaku lama, sama dengan akun yang belum pernah mengganti kunci);
+    | lihat MidtransSignature::secret().
+    */
+    'signature_key' => env('MIDTRANS_SIGNATURE_KEY'),
     'client_key'    => env('MIDTRANS_CLIENT_KEY'),
     'is_production' => (bool) env('MIDTRANS_IS_PRODUCTION', false),
 

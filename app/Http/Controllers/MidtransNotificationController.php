@@ -23,7 +23,7 @@ class MidtransNotificationController extends Controller
         $payload = $request->json()->all() ?: $request->all();
         $orderId = is_string($payload['order_id'] ?? null) ? $payload['order_id'] : null;
 
-        if (!MidtransSignature::isValid($payload, config('midtrans.server_key'))) {
+        if (!MidtransSignature::isValid($payload, MidtransSignature::secret())) {
             Log::warning('Notifikasi Midtrans ditolak: signature tidak valid', ['order_id' => $orderId]);
 
             return self::forbidden();

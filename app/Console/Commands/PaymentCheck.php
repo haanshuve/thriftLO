@@ -23,6 +23,7 @@ class PaymentCheck extends Command
         $driver = (string) config('payment.driver');
         $serverKey = (string) config('midtrans.server_key');
         $clientKey = (string) config('midtrans.client_key');
+        $signatureKey = (string) config('midtrans.signature_key');
         $isProduction = (bool) config('midtrans.is_production');
         $appEnv = (string) config('app.env');
         // Dari APP_URL (bukan request saat ini) supaya sama dengan yang dipakai di server produksi
@@ -33,13 +34,14 @@ class PaymentCheck extends Command
             ['PAYMENT_DRIVER', $driver !== '' ? $driver : '(kosong)'],
             ['APP_ENV', $appEnv],
             ['MIDTRANS_SERVER_KEY', self::mask($serverKey)],
+            ['MIDTRANS_SIGNATURE_KEY', self::maskWithLength($signatureKey) . ($signatureKey === '' ? ' (webhook memakai server key)' : ' (verifikasi webhook)')],
             ['MIDTRANS_CLIENT_KEY', self::mask($clientKey) . ' (opsional, tidak dipakai QRIS Core API)'],
             ['Mode Midtrans', $isProduction ? 'production (MIDTRANS_IS_PRODUCTION=true)' : 'sandbox (MIDTRANS_IS_PRODUCTION=false)'],
             ['URL webhook (Notification URL)', $webhookUrl],
             ['Langganan penjual', config('thriftlo.subscription.simulate_payment') ? 'simulasi (SUBSCRIPTION_SIMULATION=true)' : 'pembayaran online belum tersedia'],
         ]);
 
-        $warnings = $this->warnings($driver, $serverKey, $isProduction, $appEnv, $webhookUrl);
+        $warnings = $this->warnings($driver, $serverKey, $signatureKey, $isProduction, $appEnv, $webhookUrl);
 
         if ($warnings === []) {
             $this->info($driver === 'midtrans'
@@ -57,7 +59,7 @@ class PaymentCheck extends Command
     }
 
     /** @return list<string> */
-    private function warnings(string $driver, string $serverKey, bool $isProduction, string $appEnv, string $webhookUrl): array
+    private function warnings(string $driver, string $serverKey, string $signatureKey, bool $isProduction, string $appEnv, string $webhookUrl): array
     {
         $warnings = [];
         $sandboxKey = str_starts_with($serverKey, self::SANDBOX_PREFIX);
@@ -68,6 +70,14 @@ class PaymentCheck extends Command
 
         if ($driver === 'midtrans' && $serverKey === '') {
             $warnings[] = 'PAYMENT_DRIVER=midtrans tapi MIDTRANS_SERVER_KEY kosong: QRIS tidak bisa dibuat dan semua webhook ditolak.';
+        }
+
+        // Midtrans menandatangani notifikasi dengan Signature Secret Key, terpisah dari Server Key.
+        // Kalau kosong kita jatuh ke server key: hanya benar selama keduanya belum pernah diganti.
+        if ($driver === 'midtrans' && $signatureKey === '') {
+            $warnings[] = 'MIDTRANS_SIGNATURE_KEY kosong: webhook diverifikasi dengan server key. Isi dengan Signature Secret Key dari Settings > Access Keys, kalau tidak notifikasi ditolak begitu kuncinya berbeda.';
+        } elseif ($driver === 'midtrans' && $serverKey !== '' && hash_equals($serverKey, $signatureKey)) {
+            $warnings[] = 'MIDTRANS_SIGNATURE_KEY sama dengan MIDTRANS_SERVER_KEY. Pastikan yang diisi adalah Signature Secret Key (Settings > Access Keys), bukan Server Key.';
         }
 
         if ($serverKey !== '' && $isProduction && $sandboxKey) {
@@ -86,6 +96,12 @@ class PaymentCheck extends Command
         }
 
         return $warnings;
+    }
+
+    // Awalan 4 karakter + panjang, cukup untuk mencocokkan dengan dashboard tanpa membuka kuncinya
+    private static function maskWithLength(string $value): string
+    {
+        return $value === '' ? '(kosong)' : self::mask($value) . ' (' . mb_strlen($value) . ' karakter)';
     }
 
     // Hanya 4 karakter awal yang ditampilkan, sisanya disamarkan

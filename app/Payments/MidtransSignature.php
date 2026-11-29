@@ -2,17 +2,28 @@
 
 namespace App\Payments;
 
-// signature_key notifikasi Midtrans = SHA512(order_id + status_code + gross_amount + server key)
+// signature_key notifikasi Midtrans = SHA512(order_id + status_code + gross_amount + Signature Secret Key)
 final class MidtransSignature
 {
-    public static function make(string $orderId, string $statusCode, string $grossAmount, string $serverKey): string
+    /**
+     * Kunci untuk memverifikasi notifikasi: MIDTRANS_SIGNATURE_KEY, atau MIDTRANS_SERVER_KEY kalau kosong
+     * (dulu Midtrans menandatangani dengan Server Key, dan keduanya sama sampai salah satunya diganti).
+     */
+    public static function secret(): ?string
     {
-        return hash('sha512', $orderId . $statusCode . $grossAmount . $serverKey);
+        $signatureKey = (string) config('midtrans.signature_key');
+
+        return $signatureKey !== '' ? $signatureKey : config('midtrans.server_key');
     }
 
-    public static function isValid(array $payload, ?string $serverKey): bool
+    public static function make(string $orderId, string $statusCode, string $grossAmount, string $secret): string
     {
-        if ($serverKey === null || $serverKey === '') {
+        return hash('sha512', $orderId . $statusCode . $grossAmount . $secret);
+    }
+
+    public static function isValid(array $payload, ?string $secret): bool
+    {
+        if ($secret === null || $secret === '') {
             return false;
         }
 
@@ -22,7 +33,7 @@ final class MidtransSignature
             }
         }
 
-        $expected = self::make($payload['order_id'], $payload['status_code'], $payload['gross_amount'], $serverKey);
+        $expected = self::make($payload['order_id'], $payload['status_code'], $payload['gross_amount'], $secret);
 
         return hash_equals($expected, $payload['signature_key']);
     }

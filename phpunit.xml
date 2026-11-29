@@ -34,5 +34,6 @@
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="PAYMENT_DRIVER" value="simulation"/>
         <env name="MIDTRANS_SERVER_KEY" value=""/>
+        <env name="MIDTRANS_SIGNATURE_KEY" value=""/>
     </php>
 </phpunit>

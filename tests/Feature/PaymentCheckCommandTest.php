@@ -12,11 +12,12 @@ class PaymentCheckCommandTest extends TestCase
 {
     private const SANDBOX_KEY = 'SB-Mid-server-PALSUHANYAUNTUKTEST123';
     private const PRODUCTION_KEY = 'Mid-server-PALSUHANYAUNTUKTEST456';
+    private const SIGNATURE_KEY = 'SIG-PALSUHANYAUNTUKTEST789';
 
     /** @return array{0: int, 1: string} exit code dan output */
     private function check(array $config): array
     {
-        config(['app.url' => 'https://thriftlo.my.id', 'app.env' => 'local', ...$config]);
+        config(['app.url' => 'https://thriftlo.my.id', 'app.env' => 'local', 'midtrans.signature_key' => self::SIGNATURE_KEY, ...$config]);
         $exitCode = Artisan::call('thriftlo:payment-check');
 
         return [$exitCode, Artisan::output()];
@@ -94,6 +95,39 @@ class PaymentCheckCommandTest extends TestCase
 
         $this->assertSame(1, $exitCode);
         $this->assertStringContainsString('APP_ENV=production masih memakai kunci/mode sandbox Midtrans', $output);
+    }
+
+    public function test_signature_key_is_shown_only_as_prefix_and_length(): void
+    {
+        [$exitCode, $output] = $this->check(['payment.driver' => 'midtrans', 'midtrans.is_production' => false, 'midtrans.server_key' => self::SANDBOX_KEY]);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertStringContainsString('MIDTRANS_SIGNATURE_KEY', $output);
+        $this->assertStringContainsString('terisi: SIG-… (' . strlen(self::SIGNATURE_KEY) . ' karakter)', $output);
+        $this->assertStringNotContainsString(self::SIGNATURE_KEY, $output);
+        $this->assertStringNotContainsString('PALSU', $output);
+    }
+
+    public function test_warns_when_signature_key_is_empty_with_midtrans_driver(): void
+    {
+        [$exitCode, $output] = $this->check(['payment.driver' => 'midtrans', 'midtrans.server_key' => self::SANDBOX_KEY, 'midtrans.signature_key' => '']);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString('MIDTRANS_SIGNATURE_KEY kosong: webhook diverifikasi dengan server key', $output);
+        $this->assertStringContainsString('(webhook memakai server key)', $output);
+
+        // Mode simulasi tidak butuh signature key
+        [$exitCode] = $this->check(['payment.driver' => 'simulation', 'midtrans.server_key' => null, 'midtrans.signature_key' => null]);
+        $this->assertSame(0, $exitCode);
+    }
+
+    public function test_warns_when_signature_key_equals_server_key(): void
+    {
+        [$exitCode, $output] = $this->check(['payment.driver' => 'midtrans', 'midtrans.server_key' => self::SANDBOX_KEY, 'midtrans.signature_key' => self::SANDBOX_KEY]);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString('MIDTRANS_SIGNATURE_KEY sama dengan MIDTRANS_SERVER_KEY', $output);
+        $this->assertStringNotContainsString(self::SANDBOX_KEY, $output);
     }
 
     public function test_warns_on_unknown_driver_and_non_https_webhook(): void
