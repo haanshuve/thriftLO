@@ -9,6 +9,7 @@ use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Session\TokenMismatchException;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 /**
@@ -102,6 +103,89 @@ class MidtransNotificationTest extends TestCase
         // Ditandatangani dengan Signature Secret Key: diterima
         $this->notify('settlement', [], 'test-signature-secret-key')->assertOk()->assertExactJson(['status' => 'ok']);
         $this->assertSame(Booking::FEE_PAID, $booking->fresh()->fee_status);
+    }
+
+    // Body mentah: postJson() selalu mengirim string, jadi angka JSON perlu ditulis sendiri
+    private function notifyRaw(string $json)
+    {
+        return $this->call('POST', route('payments.midtrans.notification'), [], [], [], [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+        ], $json);
+    }
+
+    public function test_numeric_gross_amount_keeps_its_original_text_for_the_signature(): void
+    {
+        $booking = $this->awaitingBooking();
+        // json_decode menjadikan 2000.00 float 2000.0; tanda tangan Midtrans dihitung dari teks "2000.00"
+        $signature = hash('sha512', self::ORDER_ID . '200' . '2000.00' . self::KEY);
+
+        $this->notifyRaw('{"order_id":"' . self::ORDER_ID . '","status_code":200,"gross_amount":2000.00,'
+            . '"transaction_status":"settlement","payment_type":"qris","signature_key":"' . $signature . '"}')
+            ->assertOk()->assertExactJson(['status' => 'ok']);
+
+        $this->assertSame(Booking::FEE_PAID, $booking->fresh()->fee_status);
+    }
+
+    public function test_numeric_gross_amount_signed_with_other_text_is_still_rejected(): void
+    {
+        $booking = $this->awaitingBooking();
+        // Ditandatangani atas "2000" padahal yang dikirim 2000.00: tetap harus ditolak
+        $signature = hash('sha512', self::ORDER_ID . '200' . '2000' . self::KEY);
+
+        $this->notifyRaw('{"order_id":"' . self::ORDER_ID . '","status_code":"200","gross_amount":2000.00,'
+            . '"transaction_status":"settlement","signature_key":"' . $signature . '"}')->assertForbidden();
+
+        $this->assertSame(Booking::FEE_PENDING, $booking->fresh()->fee_status);
+    }
+
+    public function test_rejected_signature_logs_diagnostics_without_keys_or_full_hashes(): void
+    {
+        $this->awaitingBooking();
+        $signatureKey = ' "SIG-PALSU-KHUSUS-TEST" '; // spasi & kutip di tepi, seperti salah salin ke .env
+        config(['midtrans.signature_key' => $signatureKey]);
+        Log::spy();
+
+        // Ditandatangani dengan server key, gross_amount dikirim sebagai angka JSON
+        $received = hash('sha512', self::ORDER_ID . '200' . '2000.00' . self::KEY);
+        $this->notifyRaw('{"order_id":"' . self::ORDER_ID . '","status_code":"200","gross_amount":2000.00,'
+            . '"transaction_status":"settlement","signature_key":"' . $received . '"}')->assertForbidden();
+
+        $expectedWithSignatureKey = hash('sha512', self::ORDER_ID . '200' . '2000.00' . $signatureKey);
+        $logged = null;
+        Log::shouldHaveReceived('warning')->withArgs(function ($message, $context = []) use (&$logged) {
+            if ($message === 'Diagnostik signature Midtrans (sementara)') {
+                $logged = $context;
+            }
+
+            return true;
+        });
+
+        $this->assertNotNull($logged, 'log diagnostik harus ditulis');
+        $this->assertSame(['value' => self::ORDER_ID, 'type_received' => 'string', 'type_used' => 'string'], $logged['order_id']);
+        $this->assertSame(['value' => '2000.00', 'type_received' => 'float', 'type_used' => 'string'], $logged['gross_amount']);
+        $this->assertSame(['order_id', 'status_code', 'gross_amount', 'transaction_status', 'signature_key'], $logged['payload_fields']);
+        $this->assertSame(substr($received, 0, 10), $logged['received_signature_prefix']);
+        $this->assertSame(128, $logged['received_signature_length']);
+        $this->assertSame(substr($received, 0, 10), $logged['expected_prefix_with_server_key']);
+        $this->assertSame(substr($expectedWithSignatureKey, 0, 10), $logged['expected_prefix_with_signature_key']);
+        $this->assertSame(['length' => strlen($signatureKey), 'edge_whitespace_or_quote' => true], $logged['signature_key']);
+        $this->assertSame(['length' => strlen(self::KEY), 'edge_whitespace_or_quote' => false], $logged['server_key']);
+
+        // Kunci dan hash penuh tidak pernah tercatat
+        $dump = json_encode($logged);
+        foreach ([self::KEY, 'SIG-PALSU-KHUSUS-TEST', $received, $expectedWithSignatureKey, substr($received, 0, 11)] as $secret) {
+            $this->assertStringNotContainsString($secret, $dump);
+        }
+    }
+
+    public function test_valid_notification_writes_no_diagnostics(): void
+    {
+        $this->awaitingBooking();
+        Log::spy();
+
+        $this->notify('settlement')->assertOk();
+
+        Log::shouldNotHaveReceived('warning');
     }
 
     public function test_empty_signature_key_falls_back_to_server_key(): void

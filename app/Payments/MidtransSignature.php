@@ -16,6 +16,26 @@ final class MidtransSignature
         return $signatureKey !== '' ? $signatureKey : config('midtrans.server_key');
     }
 
+    /**
+     * Field bertanda tangan sebagai teks persis seperti yang dikirim Midtrans. Midtrans mengirim
+     * gross_amount sebagai string ("2000.00"), tapi kalau suatu saat dikirim sebagai angka JSON
+     * (2000.00), json_decode menjadikannya float 2000.0 dan ".00" hilang, sehingga hash tidak cocok.
+     * Untuk nilai angka, teks literalnya diambil dari body mentah.
+     */
+    public static function normalize(array $payload, string $rawBody): array
+    {
+        foreach (['order_id', 'status_code', 'gross_amount'] as $field) {
+            $value = $payload[$field] ?? null;
+            if (!is_int($value) && !is_float($value)) {
+                continue;
+            }
+            $pattern = '/"' . $field . '"\s*:\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*[,}]/';
+            $payload[$field] = preg_match($pattern, $rawBody, $m) ? $m[1] : (string) $value;
+        }
+
+        return $payload;
+    }
+
     public static function make(string $orderId, string $statusCode, string $grossAmount, string $secret): string
     {
         return hash('sha512', $orderId . $statusCode . $grossAmount . $secret);

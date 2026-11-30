@@ -118,6 +118,11 @@ https://thriftlo.my.id/payments/midtrans/notification
 4. Cek di dashboard Midtrans (**Transactions**) bahwa notifikasi terkirim dengan respons `200`.
 5. Uji juga: biarkan QR kedaluwarsa (`MIDTRANS_EXPIRY_MINUTES`), barang harus kembali tersedia.
 6. Kalau status tidak berubah: periksa `storage/logs/laravel.log`. Kalau tertulis "signature tidak valid", hampir pasti `MIDTRANS_SIGNATURE_KEY` salah atau kosong. Pastikan juga `APP_URL` https dan Notification URL sudah benar.
+   - **Sementara** (TODO `midtrans-signature-debug`), setiap penolakan juga mencatat "Diagnostik signature Midtrans (sementara)". Isinya order_id, status_code, gross_amount dengan tipe datanya, nama field payload, 10 karakter awal signature yang diterima, serta 10 karakter awal signature yang diharapkan bila dihitung dengan `MIDTRANS_SIGNATURE_KEY` dan dengan `MIDTRANS_SERVER_KEY`. Panjang kedua kunci dan tanda spasi/kutip di tepinya juga ikut tercatat, tapi kunci dan hash penuh tidak pernah. Cara membacanya:
+     - Awalan yang diterima sama dengan `expected_prefix_with_server_key`: Midtrans masih menandatangani dengan Server Key, jadi kosongkan `MIDTRANS_SIGNATURE_KEY`.
+     - `edge_whitespace_or_quote: true`: ada spasi/kutip yang ikut tersalin ke `.env`.
+     - Panjang kunci tidak sama dengan di dashboard: kunci terpotong atau salah salin.
+     - Tidak cocok dengan keduanya: kunci salah environment (sandbox/production), atau `config:cache` belum diperbarui.
 
 ### Pindah ke production
 

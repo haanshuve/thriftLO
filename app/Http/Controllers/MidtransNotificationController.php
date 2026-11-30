@@ -20,11 +20,16 @@ class MidtransNotificationController extends Controller
 {
     public function __invoke(Request $request): JsonResponse
     {
-        $payload = $request->json()->all() ?: $request->all();
+        // Midtrans mengirim JSON; form-encoded hanya cadangan. Angka JSON (mis. gross_amount 2000.00 tanpa
+        // kutip) dikembalikan ke teks aslinya supaya ".00" tidak hilang sebelum signature dihitung.
+        $received = $request->json()->all() ?: $request->all();
+        $payload = MidtransSignature::normalize($received, (string) $request->getContent());
         $orderId = is_string($payload['order_id'] ?? null) ? $payload['order_id'] : null;
 
         if (!MidtransSignature::isValid($payload, MidtransSignature::secret())) {
             Log::warning('Notifikasi Midtrans ditolak: signature tidak valid', ['order_id' => $orderId]);
+            // TODO(midtrans-signature-debug): log diagnostik SEMENTARA, hapus setelah penyebab ditemukan
+            Log::warning('Diagnostik signature Midtrans (sementara)', self::signatureDiagnostics($received, $payload));
 
             return self::forbidden();
         }
@@ -76,6 +81,50 @@ class MidtransNotificationController extends Controller
         Log::info('Notifikasi Midtrans diproses', ['order_id' => $orderId, 'transaction_status' => $status, 'result' => $result]);
 
         return self::accepted();
+    }
+
+    /**
+     * TODO(midtrans-signature-debug): SEMENTARA, hapus bersama pemanggilnya setelah penyebab
+     * "signature tidak valid" ditemukan.
+     * Hanya awalan 10 karakter hash, panjang kunci, dan tanda spasi/kutip di tepi nilai kunci.
+     * Kunci dan hash penuh TIDAK PERNAH dicatat.
+     *
+     * @param array $received payload seperti hasil json_decode (tipe asli)
+     * @param array $payload  payload setelah MidtransSignature::normalize (yang dipakai menghitung)
+     */
+    private static function signatureDiagnostics(array $received, array $payload): array
+    {
+        $prefix = fn ($value) => is_string($value) ? substr($value, 0, 10) : null;
+        $field = fn (string $name) => [
+            'value' => is_scalar($payload[$name] ?? null) ? $payload[$name] : null,
+            'type_received' => get_debug_type($received[$name] ?? null),
+            'type_used' => get_debug_type($payload[$name] ?? null),
+        ];
+        $signable = is_string($payload['order_id'] ?? null) && is_string($payload['status_code'] ?? null)
+            && is_string($payload['gross_amount'] ?? null);
+        $expected = fn ($key) => $signable && is_string($key) && $key !== ''
+            ? substr(MidtransSignature::make($payload['order_id'], $payload['status_code'], $payload['gross_amount'], $key), 0, 10)
+            : null;
+        $keyInfo = fn ($key) => [
+            'length' => is_string($key) ? strlen($key) : 0,
+            'edge_whitespace_or_quote' => is_string($key) && preg_match('/^[\s"\']|[\s"\']$/', $key) === 1,
+        ];
+        $signatureKey = config('midtrans.signature_key');
+        $serverKey = config('midtrans.server_key');
+
+        return [
+            'order_id' => $field('order_id'),
+            'status_code' => $field('status_code'),
+            'gross_amount' => $field('gross_amount'),
+            'payload_fields' => array_keys($received),
+            'content_type' => request()->header('Content-Type'),
+            'received_signature_prefix' => $prefix($received['signature_key'] ?? null),
+            'received_signature_length' => is_string($received['signature_key'] ?? null) ? strlen($received['signature_key']) : 0,
+            'expected_prefix_with_signature_key' => $expected($signatureKey),
+            'expected_prefix_with_server_key' => $expected($serverKey),
+            'signature_key' => $keyInfo($signatureKey),
+            'server_key' => $keyInfo($serverKey),
+        ];
     }
 
     // Diterima (termasuk notifikasi ganda yang tidak mengubah apa pun): Midtrans berhenti mengirim ulang
