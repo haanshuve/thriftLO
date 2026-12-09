@@ -36,10 +36,10 @@ class TransactionController extends Controller
 
         $orders = $type === 'cod' ? null : $this->filtered(Order::query(), $search)
             ->with(['product.user', 'user'])
-            ->when($status === 'berjalan', fn ($q) => $q->whereIn('status', [Order::AWAITING_SHIPMENT, Order::SHIPPED]))
+            ->when($status === 'berjalan', fn ($q) => $q->whereIn('status', [Order::AWAITING_PAYMENT, Order::AWAITING_SHIPMENT, Order::SHIPPED]))
             ->when($status === 'selesai', fn ($q) => $q->where('status', Order::COMPLETED))
-            // Pesanan Kirim belum punya alur pembatalan
-            ->when($status === 'dibatalkan', fn ($q) => $q->whereRaw('1 = 0'))
+            // Pesanan Kirim dibatalkan otomatis kalau pembayarannya kedaluwarsa
+            ->when($status === 'dibatalkan', fn ($q) => $q->where('status', Order::CANCELLED))
             ->latest()
             ->paginate(self::PER_PAGE, ['*'], 'hal_kirim')
             ->withQueryString();

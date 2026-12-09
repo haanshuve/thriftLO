@@ -86,13 +86,14 @@ Artisan::command('thriftlo:release-expired-payments', function () {
 
 Schedule::command('thriftlo:release-expired-payments')->everyMinute()->withoutOverlapping();
 
-// QRIS statis (PAYMENT_DRIVER=qris_static): pembayaran pending/ditolak yang lewat expires_at -> expired,
-// booking dilepas. Yang sudah paid atau buktinya menunggu verifikasi admin tidak disentuh.
+// QRIS statis (PAYMENT_DRIVER=qris_static): pembayaran pending/ditolak yang lewat expires_at -> expired.
+// Booking COD dilepas, tagihan langganan kedaluwarsa, pesanan Kirim dibatalkan dan barangnya tayang lagi.
+// Yang sudah paid atau buktinya menunggu verifikasi admin tidak disentuh.
 Artisan::command('thriftlo:qris-expire', function () {
     $expired = QrisPayment::expireOverdue();
     $this->info("{$expired} pembayaran QRIS statis kedaluwarsa.");
 
     return 0;
-})->purpose('Tandai kedaluwarsa pembayaran QRIS statis yang lewat batas bayar dan lepas booking-nya');
+})->purpose('Tandai kedaluwarsa pembayaran QRIS statis yang lewat batas bayar; lepas booking/pesanan Kirim-nya');
 
 Schedule::command('thriftlo:qris-expire')->everyTenMinutes()->withoutOverlapping();

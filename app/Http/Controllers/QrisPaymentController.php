@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\Models\Order;
 use App\Models\QrisPayment;
 use App\Models\SubscriptionPayment;
 use App\Models\User;
@@ -13,8 +14,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
-// Sisi pemilik tagihan PAYMENT_DRIVER=qris_static (pembeli untuk biaya booking, penjual untuk
-// langganan): unggah bukti bayar, lihat bukti sendiri, gambar QR statis.
+// Sisi pemilik tagihan PAYMENT_DRIVER=qris_static (pembeli untuk biaya booking dan pesanan Kirim,
+// penjual untuk langganan): unggah bukti bayar, lihat bukti sendiri, gambar QR statis.
 class QrisPaymentController extends Controller
 {
     public function uploadProof(Request $request, Booking $booking)
@@ -26,6 +27,12 @@ class QrisPaymentController extends Controller
     public function uploadSubscriptionProof(Request $request, SubscriptionPayment $subscriptionPayment)
     {
         return $this->storeProof($request, $subscriptionPayment->qrisPayment);
+    }
+
+    // Pesanan Kirim (harga barang + ongkir): alur unggah yang sama
+    public function uploadOrderProof(Request $request, Order $order)
+    {
+        return $this->storeProof($request, $order->qrisPayment);
     }
 
     private function storeProof(Request $request, ?QrisPayment $payment)

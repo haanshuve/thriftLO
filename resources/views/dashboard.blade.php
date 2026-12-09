@@ -253,7 +253,13 @@
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-start justify-between gap-2">
                                         <p class="text-sm font-semibold text-slate-900 dark:text-slate-100 line-clamp-1">{{ $op->title }}</p>
-                                        <span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full {{ $awaiting ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300' : ($order->isReleased() ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300' : 'bg-sky-100 dark:bg-sky-900/40 text-sky-800 dark:text-sky-300') }}">{{ $order->statusLabel() }}</span>
+                                        <span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full {{ match ($order->status) {
+                                            \App\Models\Order::AWAITING_PAYMENT  => 'bg-orange-100 dark:bg-orange-900/40 text-orange-800 dark:text-orange-300',
+                                            \App\Models\Order::AWAITING_SHIPMENT => 'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300',
+                                            \App\Models\Order::COMPLETED         => 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300',
+                                            \App\Models\Order::CANCELLED         => 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400',
+                                            default                              => 'bg-sky-100 dark:bg-sky-900/40 text-sky-800 dark:text-sky-300',
+                                        } }}">{{ $order->statusLabel() }}</span>
                                     </div>
                                     <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Pembeli: <span class="font-medium text-slate-700 dark:text-slate-300">{{ $order->user->name ?? '-' }}</span> · {{ $order->created_at->format('d M Y, H:i') }}</p>
                                     <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">🚚 {{ $order->courier }} · Ongkir Rp{{ number_format($order->shipping_cost, 0, ',', '.') }} · <span class="font-semibold text-slate-700 dark:text-slate-300">Total Rp{{ number_format($order->total_price, 0, ',', '.') }}</span></p>
@@ -297,6 +303,17 @@
                                     @elseif($order->dikirim_at)
                                         <p class="mt-2 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 px-3 py-2 text-xs text-sky-900 dark:text-sky-200">
                                             🔒 Dana ditahan thriftLO sampai pembeli konfirmasi barang diterima, atau cair otomatis {{ $order->autoReleaseAt()->format('d M Y, H:i') }}.
+                                        </p>
+                                    @endif
+
+                                    @if($order->isAwaitingPayment())
+                                        {{-- Belum dibayar: tidak ada tombol kirim sampai admin memverifikasi pembayaran pembeli --}}
+                                        <p class="mt-2 rounded-lg border border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 px-3 py-2 text-xs text-orange-900 dark:text-orange-200">
+                                            ⏳ Menunggu pembayaran pembeli diverifikasi admin. Barang ditahan; <strong>jangan dikirim dulu</strong>.
+                                        </p>
+                                    @elseif($order->status === \App\Models\Order::CANCELLED)
+                                        <p class="mt-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 px-3 py-2 text-xs text-slate-600 dark:text-slate-400">
+                                            Pesanan dibatalkan karena pembeli tidak menyelesaikan pembayaran. Barang tayang lagi di katalog.
                                         </p>
                                     @endif
 

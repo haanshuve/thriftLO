@@ -4,15 +4,26 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\QrisPayment;
 use App\Models\User;
+use App\Payments\BookingFeeGateway;
+use App\Payments\OrderChargeGateway;
+use App\Payments\PaymentException;
 use App\Support\FormToken;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
+/*
+ * Pesanan Kirim (escrow). Checkout membuat pesanan "Menunggu Pembayaran" dan tagihan QRIS statis
+ * (harga barang + ongkir + kode unik); barang ditahan. Pesanan baru dibayar lewat Order::markPaid saat
+ * admin menyetujui bukti bayar, setelah itu penjual boleh mengirim dan escrow berjalan.
+ */
 class OrderController extends Controller
 {
     // Nilai pilihan "Tujuan pengiriman" di form checkout
@@ -51,6 +62,13 @@ class OrderController extends Controller
             return $this->orderAlreadyCreated($existing, $product);
         }
 
+        // Tanpa gateway yang benar-benar menagih (mis. PAYMENT_DRIVER=simulation) pesanan Kirim tidak dibuat:
+        // tidak ada jalan pesanan "dibayar" tanpa pembayaran
+        $gateway = app(BookingFeeGateway::class);
+        if (!$gateway instanceof OrderChargeGateway) {
+            return back()->with('error', 'Pembayaran pesanan Kirim belum tersedia. Coba lagi nanti, ya.');
+        }
+
         if ((int) $product->user_id === (int) Auth::id()) {
             return back()->with('error', 'Kamu tidak bisa membeli barangmu sendiri.');
         }
@@ -70,14 +88,61 @@ class OrderController extends Controller
             return back()->with('error', 'Yah, barang ini sudah tidak tersedia. Cek barang lain yang mirip, yuk!');
         }
 
-        return redirect()->route('bookings.index')->with('success',
-            'Pesanan dibuat! Total Rp' . number_format($order->total_price, 0, ',', '.') . ' via ' . $order->courier . '. Penjual akan segera mengirim barangnya.');
+        // Tagihan dibuat di luar transaksi pesanan supaya tidak menahan kunci baris produk
+        try {
+            $gateway->createOrderCharge($order);
+        } catch (PaymentException $e) {
+            Log::error('Tagihan pesanan Kirim gagal dibuat', ['order_id' => $order->id, 'error' => $e->getMessage()]);
+            $order->failPayment('error');
+
+            return back()->with('error', 'Pembayaran sedang tidak bisa dibuat, jadi pesanan dibatalkan dan barangnya dilepas. Coba lagi sebentar lagi, ya.');
+        }
+
+        return redirect()->route('order.payment', $order)->with('success',
+            'Pesanan dibuat dan barang ditahan untukmu. Bayar total Rp' . number_format($order->total_price, 0, ',', '.') . ' (+ kode unik) lewat QRIS di bawah ini, lalu unggah buktinya.');
+    }
+
+    // Halaman bayar pesanan Kirim: tagihan QRIS yang sama setiap kali dibuka (tidak pernah dibuat ganda)
+    public function payment(Order $order)
+    {
+        abort_unless((int) $order->user_id === (int) Auth::id(), 403);
+        QrisPayment::expireOverdue();
+        $order->refresh()->load(['qrisPayment', 'product']);
+
+        if ($order->isPaid()) {
+            return redirect()->route('bookings.index')->with('success', 'Pembayaran pesanan "' . $order->product->title . '" sudah diterima. Penjual akan segera mengirim barangnya.');
+        }
+        if (!$order->isAwaitingPayment() || !$order->qrisPayment) {
+            return redirect()->route('bookings.index')->with('error', 'Pesanan "' . $order->product->title . '" sudah dibatalkan karena pembayarannya tidak selesai. Barangnya sudah dilepas.');
+        }
+
+        return view('orders.pay', ['order' => $order, 'qris' => $order->qrisPayment]);
+    }
+
+    // Dipanggil berkala oleh halaman bayar; halaman dimuat ulang begitu status berubah
+    public function paymentStatus(Order $order): JsonResponse
+    {
+        abort_unless((int) $order->user_id === (int) Auth::id(), 403);
+        QrisPayment::expireOverdue();
+        $order->refresh();
+
+        return response()->json([
+            'status' => match (true) {
+                $order->isAwaitingPayment() => 'awaiting',
+                $order->isPaid()            => 'paid',
+                default                     => 'failed',
+            },
+        ]);
     }
 
     private function orderAlreadyCreated(Order $existing, Product $product)
     {
         if ((int) $existing->user_id !== (int) Auth::id() || (int) $existing->product_id !== (int) $product->id) {
             return redirect()->route('product.show', $product)->with('error', FormToken::REUSED_MESSAGE);
+        }
+
+        if ($existing->isAwaitingPayment()) {
+            return redirect()->route('order.payment', $existing)->with('success', 'Pesanan ini sudah dibuat, jadi tidak dibuat dua kali. Selesaikan pembayarannya di sini.');
         }
 
         return redirect()->route('bookings.index')->with('success', 'Pesanan ini sudah dibuat, jadi tidak dibuat dua kali. Total Rp' . number_format($existing->total_price, 0, ',', '.') . ' via ' . $existing->courier . '.');
@@ -135,7 +200,8 @@ class OrderController extends Controller
                 'shipping_address' => $request->shipping_address,
                 'tujuan_batam'     => $request->tujuan_pengiriman === self::TUJUAN_BATAM,
                 'kecamatan'        => $request->tujuan_pengiriman === self::TUJUAN_BATAM ? $request->kecamatan : null,
-                'status'           => Order::AWAITING_SHIPMENT,
+                // Belum dibayar: barang ditahan, penjual belum boleh mengirim
+                'status'           => Order::AWAITING_PAYMENT,
                 'idempotency_key'  => $formKey,
             ]);
         });
@@ -148,7 +214,11 @@ class OrderController extends Controller
         $tracking = $this->validateTracking($request, $order);
 
         if (!$order->markShipped($tracking)) {
-            return back()->with('error', 'Pesanan ini sudah ditandai dikirim.');
+            return back()->with('error', match ($order->fresh()->status) {
+                Order::AWAITING_PAYMENT => 'Pesanan ini belum dibayar pembeli. Kirim barang setelah pembayarannya diverifikasi.',
+                Order::CANCELLED        => 'Pesanan ini sudah dibatalkan, jangan dikirim.',
+                default                 => 'Pesanan ini sudah ditandai dikirim.',
+            });
         }
 
         return back()->with('success', 'Pesanan "' . $order->product->title . '" ditandai sudah dikirim' . $this->trackingSummary($order) . '.');
@@ -161,7 +231,7 @@ class OrderController extends Controller
         $tracking = $this->validateTracking($request, $order);
 
         if (!$order->updateTracking($tracking)) {
-            return back()->with('error', $order->status === Order::AWAITING_SHIPMENT
+            return back()->with('error', in_array($order->status, [Order::AWAITING_PAYMENT, Order::AWAITING_SHIPMENT, Order::CANCELLED], true)
                 ? 'Pesanan ini belum ditandai dikirim.'
                 : 'Resi tidak bisa diubah lagi karena pembeli sudah mengonfirmasi barang diterima.');
         }
@@ -230,9 +300,12 @@ class OrderController extends Controller
         abort_unless((int) $order->user_id === (int) Auth::id(), 403);
 
         if (!$order->release(Order::RELEASED_BY_BUYER)) {
-            return back()->with('error', $order->status === Order::AWAITING_SHIPMENT
-                ? 'Pesanan ini belum dikirim penjual.'
-                : 'Pesanan ini sudah selesai sebelumnya.');
+            return back()->with('error', match ($order->fresh()->status) {
+                Order::AWAITING_SHIPMENT => 'Pesanan ini belum dikirim penjual.',
+                Order::AWAITING_PAYMENT  => 'Pesanan ini belum dibayar.',
+                Order::CANCELLED         => 'Pesanan ini sudah dibatalkan.',
+                default                  => 'Pesanan ini sudah selesai sebelumnya.',
+            });
         }
 
         return back()->with('success', 'Terima kasih! Pesanan "' . $order->product->title . '" selesai dan dana sudah diteruskan ke penjual.');

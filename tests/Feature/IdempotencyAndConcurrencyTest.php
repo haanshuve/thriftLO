@@ -46,8 +46,11 @@ class IdempotencyAndConcurrencyTest extends TestCase
         ]);
     }
 
+    // Pesanan Kirim hanya bisa dibuat dengan gateway yang benar-benar menagih (qris_static)
     private function checkout(Product $product, string $key)
     {
+        $this->useQrisStatic();
+
         return $this->actingAs($this->buyer)->post(route('order.store', $product), [
             'idempotency_key' => $key, 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru',
         ]);
@@ -199,8 +202,8 @@ class IdempotencyAndConcurrencyTest extends TestCase
         $product = $this->product();
         $key = $this->formKey();
 
-        $this->checkout($product, $key)->assertRedirect(route('bookings.index'))->assertSessionHas('success');
-        $this->checkout($product, $key)->assertRedirect(route('bookings.index'))
+        $this->checkout($product, $key)->assertRedirect(route('order.payment', Order::sole()))->assertSessionHas('success');
+        $this->checkout($product, $key)->assertRedirect(route('order.payment', Order::sole()))
             ->assertSessionHas('success', fn ($msg) => str_contains($msg, 'Pesanan ini sudah dibuat'));
 
         $this->assertSame(1, Order::count());

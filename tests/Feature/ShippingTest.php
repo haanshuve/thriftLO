@@ -9,11 +9,13 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\UsesQrisStatic;
 use Tests\TestCase;
 
 class ShippingTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesQrisStatic;
 
     private User $batamSeller;
     private User $jakartaSeller;
@@ -22,6 +24,7 @@ class ShippingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->useQrisStatic();
         $this->batamSeller = $this->seller('Batam Vintage Hub', 'Batam Center');
         $this->jakartaSeller = $this->seller('Jakarta Retro', 'Luar Batam');
         $this->buyer = User::factory()->create(['name' => 'Budi', 'role' => 'pembeli']);
@@ -240,14 +243,15 @@ class ShippingTest extends TestCase
         $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 
             'shipping_option' => 1, 'tujuan_pengiriman' => 'luar',
             'shipping_address' => 'Jl. Sudirman No. 1, Pekanbaru 28111',
-        ])->assertRedirect(route('bookings.index'))->assertSessionHas('success');
+        ])->assertRedirect(route('order.payment', Order::sole()))->assertSessionHas('success');
 
         $order = Order::sole();
         $this->assertSame($this->buyer->id, $order->user_id);
         $this->assertSame('J&T Ekonomi', $order->courier);
         $this->assertSame(12000, (int) $order->shipping_cost);
         $this->assertSame(162000, (int) $order->total_price);
-        $this->assertSame(Order::AWAITING_SHIPMENT, $order->status);
+        // Belum dibayar: menunggu pembayaran QRIS, barang ditahan
+        $this->assertSame(Order::AWAITING_PAYMENT, $order->status);
         $this->assertSame('Booked', $product->fresh()->status);
     }
 
@@ -305,7 +309,7 @@ class ShippingTest extends TestCase
     {
         $product = $this->product($this->jakartaSeller, 'Sepatu Jakarta', $this->jneAndJnt());
         $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Jl. Sudirman No. 1, Pekanbaru']);
-        $order = Order::sole();
+        $order = $this->payOrder(Order::sole());
 
         $this->actingAs($this->jakartaSeller)->get('/dashboard')->assertOk()
             ->assertSee('Pesanan pengiriman')
@@ -325,7 +329,7 @@ class ShippingTest extends TestCase
     {
         $product = $this->product($this->jakartaSeller, 'Sepatu Jakarta', $this->jneAndJnt());
         $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru']);
-        $order = Order::sole();
+        $order = $this->payOrder(Order::sole());
 
         $this->actingAs($this->batamSeller)->patch(route('order.ship', $order), ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678'])->assertForbidden();
         $this->actingAs($this->buyer)->patch(route('order.ship', $order), ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678'])->assertForbidden();
@@ -337,6 +341,7 @@ class ShippingTest extends TestCase
     {
         $product = $this->product($this->jakartaSeller, 'Sepatu Jakarta', $this->jneAndJnt());
         $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru']);
+        $this->payOrder(Order::sole());
 
         $this->actingAs($this->buyer)->get(route('bookings.index'))->assertOk()
             ->assertSee('Pesanan pengiriman')

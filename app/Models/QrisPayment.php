@@ -14,13 +14,13 @@ use Illuminate\Support\Str;
 
 /*
  * Pembayaran lewat QRIS statis merchant (PAYMENT_DRIVER=qris_static) untuk salah satu tagihan:
- * biaya booking COD (booking_id) atau langganan penjual (subscription_payment_id).
+ * biaya booking COD (booking_id), langganan penjual (subscription_payment_id), atau pesanan Kirim (order_id).
  * Alur: pending -> (pembeli unggah bukti) submitted -> (admin) paid | rejected -> (unggah ulang) submitted.
  * pending/rejected yang lewat expires_at -> expired, booking dilepas. submitted tidak pernah kedaluwarsa
  * otomatis: pembeli sudah mengaku membayar, jadi admin yang memutuskan.
  *
- * Kunci baris selalu berurutan tagihan (booking/langganan) -> qris_payment (sama dengan
- * Booking::failPayment dan SubscriptionPayment::fail) supaya
+ * Kunci baris selalu berurutan tagihan (booking/langganan/pesanan) -> qris_payment (sama dengan
+ * Booking::failPayment, SubscriptionPayment::fail, dan Order::failPayment) supaya
  * persetujuan, penolakan, unggah bukti, dan kedaluwarsa yang bersamaan tidak saling deadlock.
  */
 class QrisPayment extends Model
@@ -51,6 +51,7 @@ class QrisPayment extends Model
     protected $fillable = [
         'booking_id',
         'subscription_payment_id',
+        'order_id',
         'user_id',
         'mode',
         'base_amount',
@@ -93,6 +94,11 @@ class QrisPayment extends Model
         return $this->belongsTo(SubscriptionPayment::class);
     }
 
+    public function order()
+    {
+        return $this->belongsTo(Order::class);
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);
@@ -103,29 +109,54 @@ class QrisPayment extends Model
         return $this->subscription_payment_id !== null;
     }
 
+    public function isOrder(): bool
+    {
+        return $this->order_id !== null;
+    }
+
     // Label jenis tagihan untuk admin dan notifikasi
     public function typeLabel(): string
     {
-        return $this->isSubscription() ? 'Langganan penjual' : 'Booking COD';
+        return match (true) {
+            $this->isOrder()        => 'Pesanan Kirim',
+            $this->isSubscription() => 'Langganan penjual',
+            default                 => 'Booking COD',
+        };
     }
 
-    // Tagihan yang dibayar: Booking atau SubscriptionPayment
-    public function payable(): Booking|SubscriptionPayment|null
+    // Nama komponen nominal dasar (sebelum kode unik)
+    public function baseLabel(): string
     {
-        return $this->isSubscription() ? $this->subscriptionPayment : $this->booking;
+        return match (true) {
+            $this->isOrder()        => 'Harga barang + ongkir',
+            $this->isSubscription() => 'Langganan',
+            default                 => 'Biaya booking',
+        };
+    }
+
+    // Tagihan yang dibayar: Booking, SubscriptionPayment, atau Order
+    public function payable(): Booking|SubscriptionPayment|Order|null
+    {
+        return match (true) {
+            $this->isOrder()        => $this->order,
+            $this->isSubscription() => $this->subscriptionPayment,
+            default                 => $this->booking,
+        };
     }
 
     // Kunci baris tagihan (harus sebelum baris qris_payment) dan kembalikan versi terbarunya
-    private function lockPayable(): Booking|SubscriptionPayment|null
+    private function lockPayable(): Booking|SubscriptionPayment|Order|null
     {
-        return $this->isSubscription()
-            ? SubscriptionPayment::whereKey($this->subscription_payment_id)->lockForUpdate()->first()
-            : Booking::whereKey($this->booking_id)->lockForUpdate()->first();
+        return match (true) {
+            $this->isOrder()        => Order::whereKey($this->order_id)->lockForUpdate()->first(),
+            $this->isSubscription() => SubscriptionPayment::whereKey($this->subscription_payment_id)->lockForUpdate()->first(),
+            default                 => Booking::whereKey($this->booking_id)->lockForUpdate()->first(),
+        };
     }
 
-    private static function payableIsAwaiting(Booking|SubscriptionPayment|null $payable): bool
+    private static function payableIsAwaiting(Booking|SubscriptionPayment|Order|null $payable): bool
     {
-        return $payable instanceof Booking ? $payable->isAwaitingPayment() : (bool) $payable?->isPending();
+        return $payable instanceof SubscriptionPayment ? $payable->isPending() : (bool) $payable?->isAwaitingPayment();
     }
 
     // Tagihan gagal/kedaluwarsa; ikut menutup pembayaran QRIS ini di dalam kunci yang sama
@@ -133,15 +164,27 @@ class QrisPayment extends Model
     {
         $payable = $this->payable();
 
-        return $payable instanceof Booking ? $payable->failPayment($paymentStatus) : (bool) $payable?->fail($paymentStatus);
+        return $payable instanceof SubscriptionPayment ? $payable->fail($paymentStatus) : (bool) $payable?->failPayment($paymentStatus);
+    }
+
+    // Lunaskan tagihan lewat jalur mark-paid masing-masing (sama dengan webhook Midtrans untuk booking/langganan)
+    private static function markPayablePaid(Booking|SubscriptionPayment|Order|null $payable): ?string
+    {
+        return match (true) {
+            $payable instanceof Booking => $payable->markFeePaid(),
+            $payable === null           => null,
+            default                     => $payable->markPaid(),
+        };
     }
 
     // URL halaman bayar pemilik tagihan (untuk notifikasi dan redirect)
     public function payUrl(): string
     {
-        return $this->isSubscription()
-            ? route('subscription.payment', $this->subscription_payment_id)
-            : route('booking.pay', $this->booking_id);
+        return match (true) {
+            $this->isOrder()        => route('order.payment', $this->order_id),
+            $this->isSubscription() => route('subscription.payment', $this->subscription_payment_id),
+            default                 => route('booking.pay', $this->booking_id),
+        };
     }
 
     public function reviewer()
@@ -150,24 +193,28 @@ class QrisPayment extends Model
     }
 
     /**
-     * Buat pembayaran pending untuk booking atau langganan. Kode unik dipilih acak dari 1-99 yang totalnya belum
+     * Buat pembayaran pending untuk booking, langganan, atau pesanan Kirim. Kode unik dipilih acak dari 1-99 yang totalnya belum
      * dipakai pembayaran aktif lain; unique index active_total menjadi pengaman terakhir kalau dua
      * booking memilih kode yang sama bersamaan.
      *
      * @throws PaymentException kalau semua kode unik untuk nominal ini sedang dipakai
      */
-    public static function open(Booking|SubscriptionPayment $payable, string $mode, bool $withUniqueCode, CarbonInterface $expiresAt): self
+    public static function open(Booking|SubscriptionPayment|Order $payable, string $mode, bool $withUniqueCode, CarbonInterface $expiresAt): self
     {
-        $isBooking = $payable instanceof Booking;
-        $base = $isBooking ? (int) $payable->booking_fee : (int) $payable->amount;
+        $base = match (true) {
+            $payable instanceof Booking => (int) $payable->booking_fee,
+            $payable instanceof Order   => (int) $payable->total_price, // harga barang + ongkir
+            default                     => (int) $payable->amount,
+        };
 
         for ($attempt = 0; $attempt < 5; $attempt++) {
             $code = $withUniqueCode ? self::pickUniqueCode($base) : 0;
 
             try {
                 return self::create([
-                    'booking_id'              => $isBooking ? $payable->id : null,
-                    'subscription_payment_id' => $isBooking ? null : $payable->id,
+                    'booking_id'              => $payable instanceof Booking ? $payable->id : null,
+                    'subscription_payment_id' => $payable instanceof SubscriptionPayment ? $payable->id : null,
+                    'order_id'                => $payable instanceof Order ? $payable->id : null,
                     'user_id'                 => $payable->user_id,
                     'mode'                    => $mode,
                     'base_amount'             => $base,
@@ -284,7 +331,8 @@ class QrisPayment extends Model
 
     /**
      * Admin menyetujui: tagihan lunas lewat jalur yang sama dengan webhook Midtrans
-     * (Booking::markFeePaid untuk biaya booking, SubscriptionPayment::markPaid untuk langganan).
+     * (Booking::markFeePaid untuk biaya booking, SubscriptionPayment::markPaid untuk langganan,
+     * Order::markPaid untuk pesanan Kirim: escrow mulai berjalan).
      * Idempotent: persetujuan kedua tidak memproses ulang.
      *
      * @return string paid | already_paid | invalid
@@ -302,7 +350,7 @@ class QrisPayment extends Model
                 return 'invalid';
             }
 
-            $result = $payable instanceof Booking ? $payable->markFeePaid() : $payable?->markPaid();
+            $result = self::markPayablePaid($payable);
             if (!in_array($result, ['paid', 'late_forfeited', 'already_paid'], true)) {
                 return 'invalid';
             }
@@ -362,7 +410,7 @@ class QrisPayment extends Model
         $expired = 0;
 
         $overdue = self::whereIn('status', self::UNPAID_STATUSES)->where('expires_at', '<', now())
-            ->with(['booking', 'subscriptionPayment'])->get();
+            ->with(['booking', 'subscriptionPayment', 'order'])->get();
 
         foreach ($overdue as $payment) {
             if (self::payableIsAwaiting($payment->payable())) {

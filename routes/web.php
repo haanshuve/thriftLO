@@ -39,8 +39,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/seller/product/{id}/edit', [ProductController::class, 'edit'])->name('product.edit');
     Route::put('/seller/product/{id}', [ProductController::class, 'update'])->name('product.update');
 
-    // Pengiriman (penjual di luar Batam)
+    // Pengiriman (escrow). Checkout hanya membuat pesanan "Menunggu Pembayaran" + tagihan QRIS;
+    // pesanan dibayar setelah admin menyetujui bukti bayar, baru penjual boleh mengirim.
     Route::post('/product/{product}/checkout', [OrderController::class, 'store'])->name('order.store');
+    Route::get('/order/{order}/bayar', [OrderController::class, 'payment'])->name('order.payment');
+    Route::get('/order/{order}/bayar/status', [OrderController::class, 'paymentStatus'])->name('order.payStatus');
+    Route::post('/order/{order}/bayar/bukti', [QrisPaymentController::class, 'uploadOrderProof'])
+        ->middleware('throttle:5,1')->name('order.qrisProof');
     Route::patch('/seller/order/{order}/ship', [OrderController::class, 'ship'])->name('order.ship');
     Route::patch('/seller/order/{order}/tracking', [OrderController::class, 'updateTracking'])->name('order.tracking');
     Route::patch('/order/{order}/confirm', [OrderController::class, 'confirm'])->name('order.confirm');
@@ -76,7 +81,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         \App\Models\Order::releaseOverdue();
         \App\Models\Booking::releaseExpiredPayments();
         $bookings =\App\Models\Booking::with(['product.user', 'review'])->where('user_id', Auth::id())->latest()->get();
-        $orders = \App\Models\Order::with(['product.user', 'review'])->where('user_id', Auth::id())->latest()->get();
+        // Pesanan Kirim yang tagihan QRIS-nya lewat batas dibatalkan dulu supaya kartunya akurat
+        \App\Models\QrisPayment::expireOverdue();
+        $orders = \App\Models\Order::with(['product.user', 'review', 'qrisPayment'])->where('user_id', Auth::id())->latest()->get();
         return view('my-bookings', compact('bookings', 'orders'));
     })->name('bookings.index');
 

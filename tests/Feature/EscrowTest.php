@@ -6,11 +6,13 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\UsesQrisStatic;
 use Tests\TestCase;
 
 class EscrowTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesQrisStatic;
 
     private User $seller;
     private User $buyer;
@@ -18,6 +20,7 @@ class EscrowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->useQrisStatic();
         $this->seller = User::factory()->create(['role' => 'penjual', 'seller_status' => 'verified', 'nama_toko' => 'Jakarta Retro', 'lokasi_lapak' => 'Luar Batam']);
         $this->buyer = User::factory()->create(['name' => 'Budi', 'role' => 'pembeli']);
     }
@@ -35,7 +38,7 @@ class EscrowTest extends TestCase
         ]);
 
         $this->actingAs($this->buyer)->post(route('order.store', $product), ['idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru']);
-        $order = Order::sole();
+        $order = $this->payOrder(Order::sole());
         $this->actingAs($this->seller)->patch(route('order.ship', $order), ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678']);
         $order->forceFill(['dikirim_at' => now()->sub($shippedAgo)])->save();
 

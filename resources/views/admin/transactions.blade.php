@@ -19,6 +19,8 @@
             \App\Models\Booking::FEE_REFUNDED  => 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
         ];
         $orderBadge = [
+            \App\Models\Order::AWAITING_PAYMENT  => 'bg-orange-100 dark:bg-orange-900/40 text-orange-800 dark:text-orange-300',
+            \App\Models\Order::CANCELLED         => 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400',
             \App\Models\Order::AWAITING_SHIPMENT => 'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300',
             \App\Models\Order::SHIPPED           => 'bg-sky-100 dark:bg-sky-900/40 text-sky-800 dark:text-sky-300',
             \App\Models\Order::COMPLETED         => 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300',
@@ -164,7 +166,7 @@
                             </tr>
                         @empty
                             <tr><td colspan="6" class="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
-                                {{ $status === 'dibatalkan' ? 'Pesanan Kirim belum punya fitur pembatalan.' : 'Tidak ada pesanan Kirim yang cocok dengan filter.' }}
+                                Tidak ada pesanan Kirim yang cocok dengan filter.
                             </td></tr>
                         @endforelse
                     </tbody>

@@ -7,11 +7,13 @@ use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\UsesQrisStatic;
 use Tests\TestCase;
 
 class OrderTrackingTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesQrisStatic;
 
     private User $seller;
     private User $buyer;
@@ -19,6 +21,7 @@ class OrderTrackingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->useQrisStatic();
         $this->seller = User::factory()->create(['role' => 'penjual', 'seller_status' => 'verified', 'nama_toko' => 'Jakarta Retro', 'lokasi_lapak' => 'Luar Batam']);
         $this->buyer = User::factory()->create(['name' => 'Budi', 'role' => 'pembeli']);
     }
@@ -37,7 +40,7 @@ class OrderTrackingTest extends TestCase
             'idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Jl. Sudirman No. 1, Pekanbaru',
         ]);
 
-        return Order::sole();
+        return $this->payOrder(Order::sole());
     }
 
     private function ship(Order $order, array $data, ?User $as = null)
@@ -327,7 +330,7 @@ class OrderTrackingTest extends TestCase
             'tujuan_pengiriman' => $tujuan, 'kecamatan' => $kecamatan,
         ], fn ($value) => $value !== null))->assertSessionHasNoErrors();
 
-        return Order::where('product_id', $product->id)->sole();
+        return $this->payOrder(Order::where('product_id', $product->id)->sole());
     }
 
     public function test_instant_courier_ships_without_resi_and_with_tracking_link(): void

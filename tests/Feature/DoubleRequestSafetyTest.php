@@ -57,11 +57,12 @@ class DoubleRequestSafetyTest extends TestCase
 
     private function shippedOrder(): Order
     {
+        $this->useQrisStatic();
         $product = $this->product();
         $this->actingAs($this->buyer)->post(route('order.store', $product), [
             'idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru',
         ]);
-        $order = Order::sole();
+        $order = $this->payOrder(Order::sole());
         $this->actingAs($this->seller)->patch(route('order.ship', $order), ['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678']);
 
         return $order->fresh();
@@ -145,12 +146,13 @@ class DoubleRequestSafetyTest extends TestCase
 
     public function test_concurrent_ship_requests_mark_shipped_once(): void
     {
+        $this->useQrisStatic();
         $product = $this->product();
         $this->actingAs($this->buyer)->post(route('order.store', $product), [
             'idempotency_key' => $this->formKey(), 'shipping_option' => 0, 'tujuan_pengiriman' => 'luar', 'shipping_address' => 'Pekanbaru',
         ]);
 
-        $first = Order::sole();
+        $first = $this->payOrder(Order::sole());
         $second = Order::find($first->id); // dimuat saat masih Awaiting Shipment
 
         $this->assertTrue($first->markShipped(['kurir' => 'jne', 'nomor_resi' => 'JNE0012345678']));

@@ -6,7 +6,7 @@ use App\Models\QrisPayment;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-// Ke pembeli: pembayaran biaya booking disetujui admin, booking aktif
+// Ke pemilik tagihan: pembayaran disetujui admin (booking aktif, langganan diperpanjang, atau pesanan Kirim dibayar)
 class QrisPaymentApproved extends Notification
 {
     public function __construct(public readonly QrisPayment $payment)
@@ -28,6 +28,14 @@ class QrisPaymentApproved extends Notification
                 ->line('Pembayaran langganan Rp' . number_format($this->payment->total_amount, 0, ',', '.') . ' sudah diverifikasi.')
                 ->line('Langganan Unlimited aktif sampai ' . $endsAt?->locale('id')->translatedFormat('j F Y, H:i') . ' WIB.')
                 ->action('Buka halaman langganan', route('subscription.show'));
+        }
+
+        if ($this->payment->isOrder()) {
+            return (new MailMessage)
+                ->subject('Pembayaran pesanan diterima')
+                ->line('Pembayaran Rp' . number_format($this->payment->total_amount, 0, ',', '.') . ' untuk "' . ($this->payment->order?->product?->title ?? 'barang') . '" sudah diverifikasi.')
+                ->line('Dana ditahan thriftLO (escrow) dan baru diteruskan ke penjual setelah kamu konfirmasi barang diterima.')
+                ->action('Buka Tiket Saya', route('bookings.index'));
         }
 
         $booking = $this->payment->booking;

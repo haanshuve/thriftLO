@@ -6,11 +6,13 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\UsesQrisStatic;
 use Tests\TestCase;
 
 class OrderDestinationTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesQrisStatic;
 
     private User $seller;
     private User $buyer;
@@ -18,6 +20,7 @@ class OrderDestinationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->useQrisStatic();
         $this->seller = User::factory()->create(['role' => 'penjual', 'seller_status' => 'verified', 'nama_toko' => 'Botania Vintage', 'lokasi_lapak' => 'Botania']);
         $this->buyer = User::factory()->create(['name' => 'Budi', 'role' => 'pembeli']);
     }
@@ -122,7 +125,7 @@ class OrderDestinationTest extends TestCase
     public function test_instant_courier_available_for_batam_destination_without_batam_in_address(): void
     {
         $this->checkout(['shipping_address' => 'Perumahan Taman Raya Tahap 3 Blok HR 04', 'tujuan_pengiriman' => 'batam', 'kecamatan' => 'batam_kota']);
-        $order = Order::sole();
+        $order = $this->payOrder(Order::sole());
 
         $this->assertArrayHasKey('instan', $order->kurirOptions());
         $this->ship($order, ['kurir' => 'instan', 'layanan_instan' => 'gosend'])->assertSessionHasNoErrors();
@@ -132,7 +135,7 @@ class OrderDestinationTest extends TestCase
     public function test_instant_courier_unavailable_for_outside_destination_even_if_address_mentions_batam(): void
     {
         $this->checkout(['shipping_address' => 'Jl. Batam Raya No. 5, Batam Center, Batam', 'tujuan_pengiriman' => 'luar']);
-        $order = Order::sole();
+        $order = $this->payOrder(Order::sole());
 
         $this->assertArrayNotHasKey('instan', $order->kurirOptions());
         $this->ship($order, ['kurir' => 'instan', 'layanan_instan' => 'gosend'])
@@ -156,7 +159,7 @@ class OrderDestinationTest extends TestCase
     private function legacyOrder(): Order
     {
         $this->checkout(['shipping_address' => 'Perumahan Botania Garden, Batam', 'tujuan_pengiriman' => 'batam', 'kecamatan' => 'batam_kota']);
-        $order = Order::sole();
+        $order = $this->payOrder(Order::sole());
         // Seperti baris yang dibuat sebelum migration tujuan_batam/kecamatan
         $order->forceFill(['tujuan_batam' => null, 'kecamatan' => null])->save();
 

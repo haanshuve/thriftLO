@@ -19,13 +19,13 @@ class QrisPaymentController extends Controller
         Gate::authorize('verify', QrisPayment::class);
         QrisPayment::expireOverdue();
 
-        // Biaya booking dan langganan penjual dalam satu antrean, diberi label jenisnya
-        $waiting = QrisPayment::with(['booking.product.user', 'subscriptionPayment', 'user'])
+        // Biaya booking, langganan penjual, dan pesanan Kirim dalam satu antrean, diberi label jenisnya
+        $waiting = QrisPayment::with(['booking.product.user', 'subscriptionPayment', 'order.product.user', 'user'])
             ->where('status', QrisPayment::SUBMITTED)
             ->orderBy('proof_uploaded_at')
             ->get();
 
-        $recent = QrisPayment::with(['booking.product', 'subscriptionPayment', 'user', 'reviewer'])
+        $recent = QrisPayment::with(['booking.product', 'subscriptionPayment', 'order.product', 'user', 'reviewer'])
             ->whereIn('status', [QrisPayment::PAID, QrisPayment::REJECTED])
             ->whereNotNull('reviewed_at')
             ->latest('reviewed_at')
@@ -49,11 +49,13 @@ class QrisPaymentController extends Controller
             return redirect()->route('admin.qris')->with('error', 'Pembayaran ini tidak sedang menunggu verifikasi, jadi tidak bisa disetujui.');
         }
 
-        Notify::quietly($qrisPayment->user, new QrisPaymentApproved($qrisPayment->load(['booking.product', 'subscriptionPayment'])));
+        Notify::quietly($qrisPayment->user, new QrisPaymentApproved($qrisPayment->load(['booking.product', 'subscriptionPayment', 'order.product'])));
 
-        return redirect()->route('admin.qris')->with('success', "Pembayaran {$rupiah} disetujui. " . ($qrisPayment->isSubscription()
-            ? 'Masa aktif langganan penjual sudah diperpanjang.'
-            : 'Booking pembeli sekarang aktif.'));
+        return redirect()->route('admin.qris')->with('success', "Pembayaran {$rupiah} disetujui. " . match (true) {
+            $qrisPayment->isOrder()        => 'Pesanan Kirim sudah dibayar; penjual sekarang bisa mengirim barangnya (dana ditahan escrow).',
+            $qrisPayment->isSubscription() => 'Masa aktif langganan penjual sudah diperpanjang.',
+            default                        => 'Booking pembeli sekarang aktif.',
+        });
     }
 
     public function reject(Request $request, QrisPayment $qrisPayment)

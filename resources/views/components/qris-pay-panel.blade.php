@@ -1,6 +1,6 @@
 {{--
-    Panel bayar QRIS statis (PAYMENT_DRIVER=qris_static), dipakai halaman bayar biaya booking dan
-    langganan penjual: QR (dinamis dirender di server, atau gambar QR statis asli), total tebal,
+    Panel bayar QRIS statis (PAYMENT_DRIVER=qris_static), dipakai halaman bayar biaya booking,
+    langganan penjual, dan pesanan Kirim: QR (dinamis dirender di server, atau gambar QR statis asli), total tebal,
     hitung mundur (#payCountdown), unggah bukti, dan status menunggu verifikasi / ditolak.
 --}}
 @props(['payment', 'uploadAction', 'statusUrl'])
@@ -21,7 +21,7 @@
     $submitted = $payment->status === \App\Models\QrisPayment::SUBMITTED;
     $rejected = $payment->status === \App\Models\QrisPayment::REJECTED;
     $maxMb = intdiv((int) config('payment.qris_static.proof_max_kb'), 1024);
-    $baseLabel = $payment->isSubscription() ? 'Langganan' : 'Biaya booking';
+    $baseLabel = $payment->baseLabel();
 @endphp
 
 @if($submitted)

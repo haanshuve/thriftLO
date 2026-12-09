@@ -132,6 +132,33 @@ mundur, unggah bukti. **Masa aktif tidak berubah** sampai tagihan lunas.
 - Tidak ada lagi mode simulasi (`SUBSCRIPTION_SIMULATION` dihapus). Dengan `PAYMENT_DRIVER=simulation`
   langganan tidak bisa dibeli.
 
+## Pesanan Kirim (escrow)
+
+Checkout pesanan Kirim (kurir biasa atau kurir instan dalam kota) juga memakai alur ini. Pesanan
+**tidak lagi langsung "dibayar"** saat dibuat:
+
+```
+checkout ─► Menunggu Pembayaran ─(bukti + admin Setujui)─► Menunggu Dikirim (= dibayar, escrow mulai)
+              │  barang ditahan (Booked)                      ─► Sudah Dikirim ─► Selesai (dana cair)
+              └─(kedaluwarsa / ditolak setelah batas)─► Dibatalkan, barang Available lagi
+```
+
+- Nominal tagihan = harga barang + ongkir + kode unik (kalau aktif). Halaman bayar: `/order/{id}/bayar`.
+- Penjual tidak melihat form "Tandai Sudah Dikirim" dan server menolak `order.ship` sampai pesanan dibayar.
+- **Setujui** di Verifikasi QRIS (label "Pesanan Kirim") memanggil `Order::markPaid()`: status menjadi
+  Menunggu Dikirim dan `orders.paid_at` terisi. Idempotent. Setelah itu escrow berjalan seperti biasa,
+  termasuk auto-release `thriftlo.escrow.auto_release_days` hari setelah dikirim.
+- `thriftlo:qris-expire` membatalkan pesanan pending/ditolak yang lewat batas dan melepas barangnya.
+  Pesanan yang buktinya sedang diverifikasi tidak kedaluwarsa otomatis.
+- Kartu pesanan di Tiket Saya menampilkan status pembayaran (menunggu pembayaran, menunggu verifikasi,
+  ditolak + alasan, kedaluwarsa) dan tombol **Bayar sekarang** yang membuka tagihan yang sama.
+- Hanya `PAYMENT_DRIVER=qris_static` yang bisa menagih pesanan Kirim. Dengan `simulation` atau `midtrans`
+  checkout Kirim ditolak ("Pembayaran pesanan Kirim belum tersedia"); tidak ada jalan pesanan dibayar
+  tanpa pembayaran.
+- Pesanan lama (dibuat sebelum alur ini, `paid_at` kosong) tidak diubah dan tetap dianggap dibayar.
+  Migrasi `2026_12_09_000002` hanya menambah `orders.paid_at` dan `qris_payments.order_id`, dan bisa
+  di-rollback.
+
 ## Keamanan
 
 - Bukti bayar disimpan di disk privat (`storage/app/private/qris-proofs`) dan hanya bisa dibuka lewat

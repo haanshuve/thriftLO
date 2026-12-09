@@ -35,7 +35,10 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('qris_payments', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('subscription_payment_id');
+            // Foreign key dan unique index dilepas dulu supaya drop kolom juga jalan di SQLite
+            $table->dropForeign(['subscription_payment_id']);
+            $table->dropUnique(['subscription_payment_id']);
+            $table->dropColumn('subscription_payment_id');
         });
 
         Schema::table('subscription_payments', function (Blueprint $table) {

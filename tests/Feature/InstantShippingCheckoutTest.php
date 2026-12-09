@@ -8,11 +8,13 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\UsesQrisStatic;
 use Tests\TestCase;
 
 class InstantShippingCheckoutTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesQrisStatic;
 
     private User $seller;
     private User $buyer;
@@ -20,6 +22,7 @@ class InstantShippingCheckoutTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->useQrisStatic();
         $this->seller = User::factory()->create(['role' => 'penjual', 'seller_status' => 'verified', 'nama_toko' => 'Botania Vintage', 'lokasi_lapak' => 'Botania']);
         $this->buyer = User::factory()->create(['name' => 'Budi', 'role' => 'pembeli']);
     }
@@ -46,10 +49,10 @@ class InstantShippingCheckoutTest extends TestCase
         $product = $this->product();
 
         $this->checkout($product, ['shipping_option' => 'instan', 'tujuan_pengiriman' => 'batam', 'kecamatan' => 'sagulung'])
-            ->assertRedirect(route('bookings.index'))
             ->assertSessionHasNoErrors();
 
         $order = Order::sole();
+        $this->assertSame(Order::AWAITING_PAYMENT, $order->status);
         $this->assertSame('Kurir instan (dalam kota)', $order->courier);
         $this->assertSame(15000, (int) $order->shipping_cost);
         $this->assertSame(165000, (int) $order->total_price);
@@ -249,6 +252,7 @@ class InstantShippingCheckoutTest extends TestCase
     {
         $product = $this->product();
         $this->checkout($product, ['shipping_option' => 'instan', 'tujuan_pengiriman' => 'batam', 'kecamatan' => 'sagulung']);
+        $this->payOrder(Order::sole());
         $this->flushSession();
 
         $html = preg_replace('/\s+/', ' ', $this->actingAs($this->seller)->get('/dashboard')->assertOk()->getContent());

@@ -7,11 +7,22 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
+/*
+ * Pesanan Kirim (escrow). Alur: Awaiting Payment (barang ditahan, pembeli bayar QRIS + unggah bukti)
+ * -> (admin menyetujui, markPaid) Awaiting Shipment = dibayar -> Shipped -> Completed (dana cair).
+ * Pembayaran kedaluwarsa/gagal -> Cancelled dan barang dilepas (failPayment).
+ * Pesanan lama yang dibuat sebelum alur pembayaran (paid_at null, status Awaiting Shipment) tetap sah.
+ */
 class Order extends Model
 {
+    public const AWAITING_PAYMENT = 'Awaiting Payment';
     public const AWAITING_SHIPMENT = 'Awaiting Shipment';
     public const SHIPPED = 'Shipped';
     public const COMPLETED = 'Completed';
+    public const CANCELLED = 'Cancelled';
+
+    // Sudah dibayar: escrow berjalan
+    public const PAID_STATUSES = [self::AWAITING_SHIPMENT, self::SHIPPED, self::COMPLETED];
 
     public const RELEASED_BY_BUYER = 'buyer';
     public const RELEASED_AUTOMATICALLY = 'auto';
@@ -27,9 +38,11 @@ class Order extends Model
     public const INSTANT_OPTION_LABEL = 'Kurir instan (dalam kota)';
 
     public const STATUS_LABELS = [
+        self::AWAITING_PAYMENT  => 'Menunggu Pembayaran',
         self::AWAITING_SHIPMENT => 'Menunggu Dikirim',
         self::SHIPPED           => 'Sudah Dikirim',
         self::COMPLETED         => 'Selesai',
+        self::CANCELLED         => 'Dibatalkan',
     ];
 
     protected $fillable = [
@@ -55,6 +68,7 @@ class Order extends Model
     {
         return [
             'dikirim_at'     => 'datetime',
+            'paid_at'        => 'datetime',
             'tujuan_batam'   => 'boolean',
             'released_at'    => 'datetime',
             'biaya_platform' => 'integer',
@@ -77,9 +91,118 @@ class Order extends Model
         return $this->belongsTo(User::class);
     }
 
+    // Pembayaran QRIS statis pesanan ini (satu tagihan per pesanan)
+    public function qrisPayment()
+    {
+        return $this->hasOne(QrisPayment::class);
+    }
+
     public function statusLabel(): string
     {
         return self::STATUS_LABELS[$this->status] ?? $this->status;
+    }
+
+    public function isAwaitingPayment(): bool
+    {
+        return $this->status === self::AWAITING_PAYMENT;
+    }
+
+    public function isPaid(): bool
+    {
+        return in_array($this->status, self::PAID_STATUSES, true);
+    }
+
+    // Waktu dibayar; pesanan lama (sebelum alur pembayaran) memakai waktu dibuat
+    public function paidAt(): ?Carbon
+    {
+        return $this->isPaid() ? ($this->paid_at ?? $this->created_at) : null;
+    }
+
+    /**
+     * Status pembayaran untuk kartu pesanan pembeli.
+     *
+     * @return string awaiting_payment | awaiting_verification | rejected | paid | expired | cancelled
+     */
+    public function paymentDisplayStatus(): string
+    {
+        if ($this->isPaid()) {
+            return 'paid';
+        }
+        if ($this->status === self::CANCELLED) {
+            return $this->qrisPayment?->status === QrisPayment::EXPIRED ? 'expired' : 'cancelled';
+        }
+
+        return match ($this->qrisPayment?->status) {
+            QrisPayment::SUBMITTED => 'awaiting_verification',
+            QrisPayment::REJECTED  => 'rejected',
+            default                => 'awaiting_payment',
+        };
+    }
+
+    /**
+     * Pembayaran disetujui admin (QrisPayment::approve): pesanan menjadi dibayar dan escrow mulai
+     * (penjual boleh mengirim). Idempotent: yang sudah dibayar tidak diproses ulang.
+     *
+     * @return string paid | already_paid | invalid
+     */
+    public function markPaid(): string
+    {
+        return DB::transaction(function () {
+            $locked = static::whereKey($this->id)->lockForUpdate()->first();
+
+            if (!$locked) {
+                return 'invalid';
+            }
+            if (!$locked->isAwaitingPayment()) {
+                $this->setRawAttributes($locked->getAttributes(), true);
+
+                return $locked->isPaid() ? 'already_paid' : 'invalid';
+            }
+
+            $locked->forceFill([
+                'status'  => self::AWAITING_SHIPMENT,
+                'paid_at' => now(),
+            ])->save();
+
+            $this->setRawAttributes($locked->getAttributes(), true);
+
+            return 'paid';
+        });
+    }
+
+    /**
+     * Pembayaran kedaluwarsa/gagal: pesanan dibatalkan dan barang tayang lagi. Bukti QRIS yang sedang
+     * diverifikasi admin menahan pesanan tetap menunggu. Idempotent.
+     * Urutan kunci: order -> qris_payment -> product (sama dengan QrisPayment dan markShipped).
+     */
+    public function failPayment(string $paymentStatus): bool
+    {
+        return DB::transaction(function () use ($paymentStatus) {
+            $locked = static::whereKey($this->id)->lockForUpdate()->first();
+            if (!$locked?->isAwaitingPayment()) {
+                return false;
+            }
+
+            $qris = QrisPayment::where('order_id', $locked->id)->lockForUpdate()->first();
+            if ($qris?->status === QrisPayment::SUBMITTED) {
+                return false;
+            }
+
+            $locked->forceFill(['status' => self::CANCELLED])->save();
+
+            if ($qris && in_array($qris->status, QrisPayment::UNPAID_STATUSES, true)) {
+                $qris->forceFill(['status' => $paymentStatus === 'expire' ? QrisPayment::EXPIRED : QrisPayment::FAILED])->save();
+            }
+
+            $product = Product::whereKey($locked->product_id)->lockForUpdate()->first();
+            if ($product?->status === 'Booked') {
+                $product->update(['status' => 'Available']);
+            }
+
+            $this->setRawAttributes($locked->getAttributes(), true);
+
+            return true;
+        });
     }
 
     public function isReleased(): bool

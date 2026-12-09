@@ -3,6 +3,7 @@
 namespace App\Payments;
 
 use App\Models\Booking;
+use App\Models\Order;
 use App\Models\QrisPayment;
 use App\Models\SubscriptionPayment;
 use App\Services\Qris\InvalidQrisPayload;
@@ -11,9 +12,10 @@ use App\Services\Qris\StaticToDynamic;
 /*
  * QRIS statis merchant (GoPay Merchant). Tidak ada API dan tidak ada webhook: tagihan = baris
  * qris_payments berstatus pending, lunas setelah admin menyetujui bukti bayar (QrisPayment::approve,
- * yang memakai Booking::markFeePaid seperti webhook Midtrans).
+ * yang memakai Booking::markFeePaid seperti webhook Midtrans). Dipakai untuk biaya booking COD,
+ * langganan penjual, dan pesanan Kirim.
  */
-class QrisStaticGateway implements BookingFeeGateway, SubscriptionChargeGateway
+class QrisStaticGateway implements BookingFeeGateway, SubscriptionChargeGateway, OrderChargeGateway
 {
     public function isSimulation(): bool
     {
@@ -30,7 +32,13 @@ class QrisStaticGateway implements BookingFeeGateway, SubscriptionChargeGateway
         return $this->charge($payment);
     }
 
-    private function charge(Booking|SubscriptionPayment $payable): QrisCharge
+    // Pesanan Kirim: nominal = harga barang + ongkir (+ kode unik)
+    public function createOrderCharge(Order $order): QrisCharge
+    {
+        return $this->charge($order);
+    }
+
+    private function charge(Booking|SubscriptionPayment|Order $payable): QrisCharge
     {
         $mode = self::mode();
 

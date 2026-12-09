@@ -24,6 +24,13 @@
             ? ($p->image_url ?? $p->image_path)
             : asset('storage/' . ($p->image_url ?? $p->image_path));
         $firstActiveId = $activeBookings->whereIn('status_cod', $activeStatuses)->first()?->id;
+        $orderBadge = [
+            \App\Models\Order::AWAITING_PAYMENT  => 'bg-orange-100 dark:bg-orange-900/40 text-orange-800 dark:text-orange-300',
+            \App\Models\Order::AWAITING_SHIPMENT => 'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300',
+            \App\Models\Order::SHIPPED           => 'bg-sky-100 dark:bg-sky-900/40 text-sky-800 dark:text-sky-300',
+            \App\Models\Order::COMPLETED         => 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300',
+            \App\Models\Order::CANCELLED         => 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400',
+        ];
     @endphp
 
     <main class="max-w-3xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4">
@@ -47,7 +54,7 @@
                     <article class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden">
                         <div class="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/60">
                             <p class="text-sm font-semibold text-slate-700 dark:text-slate-300 truncate">🏬 {{ $op->user->nama_toko ?? $op->user->name ?? 'Penjual' }}</p>
-                            <span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full {{ $awaiting ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300' : ($order->isReleased() ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300' : 'bg-sky-100 dark:bg-sky-900/40 text-sky-800 dark:text-sky-300') }}">{{ $order->statusLabel() }}</span>
+                            <span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full {{ $orderBadge[$order->status] ?? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400' }}">{{ $order->statusLabel() }}</span>
                         </div>
                         <div class="p-4 flex gap-3">
                             <img src="{{ $imgSrc($op) }}" alt="" class="w-16 h-16 sm:w-20 sm:h-20 rounded-lg object-cover bg-slate-100 dark:bg-slate-800 shrink-0"
@@ -63,10 +70,47 @@
                             </div>
                         </div>
 
+                        @php $payState = $order->paymentDisplayStatus(); $qris = $order->qrisPayment; @endphp
+                        @if($payState !== 'paid')
+                            {{-- Belum dibayar: status tagihan QRIS dan tombol ke tagihan yang sama (tidak pernah membuat tagihan baru) --}}
+                            <div class="mx-4 mb-3 rounded-lg border px-3 py-2.5 text-xs space-y-2 {{ in_array($payState, ['expired', 'cancelled'], true) ? 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400' : ($payState === 'rejected' ? 'border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300' : 'border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 text-orange-900 dark:text-orange-200') }}"
+                                 data-payment-state="{{ $payState }}">
+                                @switch($payState)
+                                    @case('awaiting_payment')
+                                        <p class="font-semibold">Menunggu pembayaran</p>
+                                        <p>Bayar {{ $qris ? $rupiah($qris->total_amount) : $rupiah($order->total_price) }} lewat QRIS lalu unggah buktinya{{ $qris ? ' sebelum ' . $qris->expires_at->format('d M Y, H:i') : '' }}. Barang ditahan untukmu sampai saat itu.</p>
+                                        @break
+                                    @case('awaiting_verification')
+                                        <p class="font-semibold">Menunggu verifikasi admin</p>
+                                        <p>Bukti bayar sudah terkirim. Penjual mengirim barang setelah pembayaranmu diverifikasi.</p>
+                                        @break
+                                    @case('rejected')
+                                        <p class="font-semibold">Bukti bayar ditolak</p>
+                                        <p class="break-words">Alasan: {{ $qris?->reject_reason }}</p>
+                                        <p>Unggah bukti yang benar sebelum {{ $qris?->expires_at->format('d M Y, H:i') }}.</p>
+                                        @break
+                                    @case('expired')
+                                        <p class="font-semibold">Pembayaran kedaluwarsa</p>
+                                        <p>Pesanan dibatalkan karena tidak dibayar sampai batas waktu. Barangnya sudah dilepas.</p>
+                                        @break
+                                    @default
+                                        <p class="font-semibold">Pesanan dibatalkan</p>
+                                        <p>Pembayaran tidak selesai, jadi barangnya sudah dilepas.</p>
+                                @endswitch
+                                @if($order->isAwaitingPayment())
+                                    <a href="{{ route('order.payment', $order) }}"
+                                       class="flex items-center justify-center h-10 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold">
+                                        {{ $payState === 'awaiting_verification' ? 'Lihat tagihan' : 'Bayar sekarang' }}
+                                    </a>
+                                @endif
+                            </div>
+                        @endif
+
+                        @if($order->isPaid())
                         @php
                             // Linimasa sederhana: dibayar -> dikirim -> diterima/dana dicairkan
                             $steps = [
-                                ['Dibayar', $order->created_at, 'Dana ditahan thriftLO'],
+                                ['Dibayar', $order->paidAt(), 'Dana ditahan thriftLO'],
                                 ['Dikirim', $order->dikirim_at, $awaiting ? 'Menunggu penjual mengirim' : null],
                                 [$order->release_method === \App\Models\Order::RELEASED_AUTOMATICALLY ? 'Dana dicairkan otomatis' : 'Diterima · dana dicairkan',
                                     $order->released_at, $order->isReleased() ? null : 'Menunggu konfirmasimu'],
@@ -84,6 +128,7 @@
                                 </li>
                             @endforeach
                         </ol>
+                        @endif
 
                         @if($order->dikirim_at)
                             <!-- Info resi: salin lalu lacak di situs kurir -->
@@ -133,7 +178,7 @@
                             <p class="mx-4 mb-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-300">
                                 ✅ Pesanan selesai {{ $order->released_at->format('d M Y, H:i') }}. Dana sudah diteruskan ke penjual.
                             </p>
-                        @elseif(!$awaiting)
+                        @elseif($order->status === \App\Models\Order::SHIPPED)
                             <!-- Escrow: dana dipegang thriftLO sampai pembeli konfirmasi -->
                             <div class="mx-4 mb-3 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 px-3 py-2.5 text-xs text-sky-900 dark:text-sky-200 space-y-2">
                                 <p>🔒 Pembayaranmu masih ditahan thriftLO. Sudah terima barangnya dan sesuai? Konfirmasi supaya dana diteruskan ke penjual. Kalau tidak dikonfirmasi, dana cair otomatis {{ $order->autoReleaseAt()->format('d M Y, H:i') }}.</p>
