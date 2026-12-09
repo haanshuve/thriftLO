@@ -38,7 +38,7 @@ class DeploymentReadinessTest extends TestCase
     {
         $example = file_get_contents(base_path('.env.example'));
 
-        foreach (['APP_KEY', 'APP_URL', 'APP_TIMEZONE', 'DB_CONNECTION', 'SESSION_DRIVER=file', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI', 'SUBSCRIPTION_SIMULATION'] as $key) {
+        foreach (['APP_KEY', 'APP_URL', 'APP_TIMEZONE', 'DB_CONNECTION', 'SESSION_DRIVER=file', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI', 'PAYMENT_DRIVER', 'QRIS_STATIC_PAYLOAD'] as $key) {
             $this->assertStringContainsString($key, $example, "{$key} belum ada di .env.example");
         }
     }

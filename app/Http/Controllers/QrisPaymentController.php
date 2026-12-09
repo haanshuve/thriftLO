@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\QrisPayment;
+use App\Models\SubscriptionPayment;
 use App\Models\User;
 use App\Notifications\QrisProofSubmitted;
 use App\Payments\QrisStaticGateway;
@@ -12,12 +13,23 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
-// Sisi pembeli PAYMENT_DRIVER=qris_static: unggah bukti bayar, lihat bukti sendiri, gambar QR statis.
+// Sisi pemilik tagihan PAYMENT_DRIVER=qris_static (pembeli untuk biaya booking, penjual untuk
+// langganan): unggah bukti bayar, lihat bukti sendiri, gambar QR statis.
 class QrisPaymentController extends Controller
 {
     public function uploadProof(Request $request, Booking $booking)
     {
-        $payment = $booking->qrisPayment;
+        return $this->storeProof($request, $booking->qrisPayment);
+    }
+
+    // Tagihan langganan penjual: alur unggah yang sama dengan biaya booking
+    public function uploadSubscriptionProof(Request $request, SubscriptionPayment $subscriptionPayment)
+    {
+        return $this->storeProof($request, $subscriptionPayment->qrisPayment);
+    }
+
+    private function storeProof(Request $request, ?QrisPayment $payment)
+    {
         abort_unless($payment, 404);
         Gate::authorize('uploadProof', $payment);
 
@@ -33,13 +45,13 @@ class QrisPaymentController extends Controller
         ]);
 
         if (!$payment->submitProof($request->file('bukti'))) {
-            return redirect()->route('booking.pay', $booking)
+            return redirect($payment->payUrl())
                 ->with('error', 'Bukti bayar tidak bisa diunggah lagi: pembayaran ini sudah diverifikasi atau sudah lewat batas waktu.');
         }
 
         Notify::quietly(User::where('role', 'admin')->get(), new QrisProofSubmitted($payment));
 
-        return redirect()->route('booking.pay', $booking)
+        return redirect($payment->payUrl())
             ->with('success', 'Bukti bayar terkirim. Admin akan memverifikasinya; kamu dapat email begitu disetujui.');
     }
 

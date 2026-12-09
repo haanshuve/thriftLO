@@ -45,14 +45,14 @@ return [
     /*
     | Langganan penjual. Tanpa langganan, penjual hanya bisa menayangkan sejumlah
     | free_product_limit produk aktif (Available + Booked).
-    | simulate_payment: tombol "Bayar Sekarang" langsung mengaktifkan langganan tanpa
-    | payment gateway. Default mati di production sampai Midtrans terpasang.
+    | price/days: satu tagihan langganan. Dibayar lewat PAYMENT_DRIVER (qris_static atau midtrans);
+    | masa aktif bertambah hanya setelah tagihan lunas (persetujuan admin atau webhook). Tidak ada
+    | mode simulasi: dengan PAYMENT_DRIVER=simulation langganan tidak bisa dibeli.
     */
     'subscription' => [
         'free_product_limit' => 5,
         'price'              => 5000,
         'days'               => 30,
-        'simulate_payment'   => (bool) env('SUBSCRIPTION_SIMULATION', env('APP_ENV') !== 'production'),
     ],
 
     /*

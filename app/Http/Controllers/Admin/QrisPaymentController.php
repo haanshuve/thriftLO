@@ -19,12 +19,13 @@ class QrisPaymentController extends Controller
         Gate::authorize('verify', QrisPayment::class);
         QrisPayment::expireOverdue();
 
-        $waiting = QrisPayment::with(['booking.product.user', 'user'])
+        // Biaya booking dan langganan penjual dalam satu antrean, diberi label jenisnya
+        $waiting = QrisPayment::with(['booking.product.user', 'subscriptionPayment', 'user'])
             ->where('status', QrisPayment::SUBMITTED)
             ->orderBy('proof_uploaded_at')
             ->get();
 
-        $recent = QrisPayment::with(['booking.product', 'user', 'reviewer'])
+        $recent = QrisPayment::with(['booking.product', 'subscriptionPayment', 'user', 'reviewer'])
             ->whereIn('status', [QrisPayment::PAID, QrisPayment::REJECTED])
             ->whereNotNull('reviewed_at')
             ->latest('reviewed_at')
@@ -48,9 +49,11 @@ class QrisPaymentController extends Controller
             return redirect()->route('admin.qris')->with('error', 'Pembayaran ini tidak sedang menunggu verifikasi, jadi tidak bisa disetujui.');
         }
 
-        Notify::quietly($qrisPayment->user, new QrisPaymentApproved($qrisPayment->load('booking.product')));
+        Notify::quietly($qrisPayment->user, new QrisPaymentApproved($qrisPayment->load(['booking.product', 'subscriptionPayment'])));
 
-        return redirect()->route('admin.qris')->with('success', "Pembayaran {$rupiah} disetujui. Booking pembeli sekarang aktif.");
+        return redirect()->route('admin.qris')->with('success', "Pembayaran {$rupiah} disetujui. " . ($qrisPayment->isSubscription()
+            ? 'Masa aktif langganan penjual sudah diperpanjang.'
+            : 'Booking pembeli sekarang aktif.'));
     }
 
     public function reject(Request $request, QrisPayment $qrisPayment)
@@ -70,6 +73,6 @@ class QrisPaymentController extends Controller
 
         Notify::quietly($qrisPayment->user, new QrisPaymentRejected($qrisPayment));
 
-        return redirect()->route('admin.qris')->with('success', 'Bukti bayar ditolak dan pembeli sudah diberi tahu.');
+        return redirect()->route('admin.qris')->with('success', 'Bukti bayar ditolak dan pemilik tagihan sudah diberi tahu.');
     }
 }

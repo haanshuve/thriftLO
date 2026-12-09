@@ -4,6 +4,7 @@ namespace App\Payments;
 
 use App\Models\Booking;
 use App\Models\QrisPayment;
+use App\Models\SubscriptionPayment;
 use App\Services\Qris\InvalidQrisPayload;
 use App\Services\Qris\StaticToDynamic;
 
@@ -12,7 +13,7 @@ use App\Services\Qris\StaticToDynamic;
  * qris_payments berstatus pending, lunas setelah admin menyetujui bukti bayar (QrisPayment::approve,
  * yang memakai Booking::markFeePaid seperti webhook Midtrans).
  */
-class QrisStaticGateway implements BookingFeeGateway
+class QrisStaticGateway implements BookingFeeGateway, SubscriptionChargeGateway
 {
     public function isSimulation(): bool
     {
@@ -20,6 +21,16 @@ class QrisStaticGateway implements BookingFeeGateway
     }
 
     public function createQrisCharge(Booking $booking): QrisCharge
+    {
+        return $this->charge($booking);
+    }
+
+    public function createSubscriptionCharge(SubscriptionPayment $payment): QrisCharge
+    {
+        return $this->charge($payment);
+    }
+
+    private function charge(Booking|SubscriptionPayment $payable): QrisCharge
     {
         $mode = self::mode();
 
@@ -35,7 +46,7 @@ class QrisStaticGateway implements BookingFeeGateway
         }
 
         $expiresAt = now()->addHours(max(1, (int) config('payment.qris_static.expire_hours')));
-        QrisPayment::open($booking, $mode, self::usesUniqueCode(), $expiresAt);
+        QrisPayment::open($payable, $mode, self::usesUniqueCode(), $expiresAt);
 
         return new QrisCharge(QrisPayment::BOOKING_QR_MARKER, $expiresAt);
     }

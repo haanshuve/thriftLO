@@ -2,6 +2,13 @@
 
     @php
         $rupiah = fn ($n) => 'Rp' . number_format((int) $n, 0, ',', '.');
+        // Barang (biaya booking) atau paket (langganan) yang dibayar
+        $subject = fn ($p) => $p->isSubscription()
+            ? 'Unlimited ' . $p->subscriptionPayment?->days . ' hari · ' . ($p->user?->nama_toko ?: $p->user?->name)
+            : ($p->booking?->product?->title ?? '-');
+        $typeBadge = fn ($p) => $p->isSubscription()
+            ? 'bg-violet-100 dark:bg-violet-900/40 text-violet-800 dark:text-violet-300'
+            : 'bg-sky-100 dark:bg-sky-900/40 text-sky-800 dark:text-sky-300';
     @endphp
 
     <div class="space-y-5">
@@ -9,7 +16,7 @@
             <h1 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">Verifikasi pembayaran QRIS</h1>
             <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
                 Cocokkan <strong>nominal tepat</strong> dan waktu di bukti dengan mutasi GoPay Merchant sebelum menyetujui.
-                Setujui = biaya booking lunas dan booking pembeli aktif.
+                Setujui = tagihan lunas: biaya booking membuat booking pembeli aktif, langganan menambah masa aktif penjual.
             </p>
         </div>
 
@@ -25,15 +32,16 @@
                     @foreach($waiting as $payment)
                         <li class="p-4 grid gap-3 sm:grid-cols-[1fr_auto] items-start">
                             <div class="space-y-1 text-sm">
+                                <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full {{ $typeBadge($payment) }}">{{ $payment->typeLabel() }}</span>
                                 <p class="text-2xl font-black tabular-nums text-slate-900 dark:text-slate-100">{{ $rupiah($payment->total_amount) }}</p>
                                 <p class="text-xs text-slate-500 dark:text-slate-400">
-                                    Biaya booking {{ $rupiah($payment->base_amount) }}@if($payment->unique_code) + kode unik {{ $payment->unique_code }}@endif
+                                    {{ $payment->isSubscription() ? 'Langganan' : 'Biaya booking' }} {{ $rupiah($payment->base_amount) }}@if($payment->unique_code) + kode unik {{ $payment->unique_code }}@endif
                                     · mode {{ $payment->mode }}
                                 </p>
-                                <p class="text-slate-700 dark:text-slate-300">{{ $payment->booking?->product?->title ?? '-' }}</p>
+                                <p class="text-slate-700 dark:text-slate-300">{{ $subject($payment) }}</p>
                                 <p class="text-xs text-slate-500 dark:text-slate-400">
-                                    Pembeli: {{ $payment->user?->name }} ({{ $payment->user?->email }})
-                                    · Token {{ $payment->booking?->qr_token }}
+                                    {{ $payment->isSubscription() ? 'Penjual' : 'Pembeli' }}: {{ $payment->user?->name }} ({{ $payment->user?->email }})
+                                    @unless($payment->isSubscription())· Token {{ $payment->booking?->qr_token }}@endunless
                                 </p>
                                 <p class="text-xs text-slate-500 dark:text-slate-400">
                                     Bukti diunggah {{ $payment->proof_uploaded_at?->format('d/m/Y H:i') }}
@@ -74,9 +82,10 @@
                     <table class="w-full text-sm">
                         <thead class="text-left text-xs text-slate-500 dark:text-slate-400">
                             <tr>
+                                <th class="px-4 py-2 font-semibold">Jenis</th>
                                 <th class="px-4 py-2 font-semibold">Total</th>
-                                <th class="px-4 py-2 font-semibold">Barang</th>
-                                <th class="px-4 py-2 font-semibold">Pembeli</th>
+                                <th class="px-4 py-2 font-semibold">Untuk</th>
+                                <th class="px-4 py-2 font-semibold">Pemilik</th>
                                 <th class="px-4 py-2 font-semibold">Status</th>
                                 <th class="px-4 py-2 font-semibold">Oleh</th>
                             </tr>
@@ -84,8 +93,9 @@
                         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
                             @foreach($recent as $payment)
                                 <tr>
+                                    <td class="px-4 py-2"><span class="text-[11px] font-bold px-2 py-0.5 rounded-full {{ $typeBadge($payment) }}">{{ $payment->typeLabel() }}</span></td>
                                     <td class="px-4 py-2 tabular-nums font-semibold">{{ $rupiah($payment->total_amount) }}</td>
-                                    <td class="px-4 py-2">{{ $payment->booking?->product?->title ?? '-' }}</td>
+                                    <td class="px-4 py-2">{{ $subject($payment) }}</td>
                                     <td class="px-4 py-2">{{ $payment->user?->name }}</td>
                                     <td class="px-4 py-2">
                                         {{ $payment->statusLabel() }}

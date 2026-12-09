@@ -20,6 +20,16 @@ class QrisPaymentApproved extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
+        if ($this->payment->isSubscription()) {
+            $endsAt = $this->payment->subscriptionPayment?->period_ends_at;
+
+            return (new MailMessage)
+                ->subject('Pembayaran langganan diterima')
+                ->line('Pembayaran langganan Rp' . number_format($this->payment->total_amount, 0, ',', '.') . ' sudah diverifikasi.')
+                ->line('Langganan Unlimited aktif sampai ' . $endsAt?->locale('id')->translatedFormat('j F Y, H:i') . ' WIB.')
+                ->action('Buka halaman langganan', route('subscription.show'));
+        }
+
         $booking = $this->payment->booking;
 
         return (new MailMessage)

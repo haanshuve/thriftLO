@@ -42,7 +42,7 @@ class PaymentCheck extends Command
             ['MIDTRANS_CLIENT_KEY', self::mask($clientKey) . ' (opsional, tidak dipakai QRIS Core API)'],
             ['Mode Midtrans', $isProduction ? 'production (MIDTRANS_IS_PRODUCTION=true)' : 'sandbox (MIDTRANS_IS_PRODUCTION=false)'],
             ['URL webhook (Notification URL)', $webhookUrl],
-            ['Langganan penjual', config('thriftlo.subscription.simulate_payment') ? 'simulasi (SUBSCRIPTION_SIMULATION=true)' : 'pembayaran online belum tersedia'],
+            ['Langganan penjual', in_array($driver, ['midtrans', 'qris_static'], true) ? "dibayar lewat {$driver}" : 'tidak bisa dibeli (butuh midtrans atau qris_static)'],
             ...($driver === 'qris_static' ? $this->qrisRows() : []),
         ]);
 

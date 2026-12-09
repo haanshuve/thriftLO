@@ -22,7 +22,7 @@ class QrisProofSubmitted extends Notification
     {
         return (new MailMessage)
             ->subject('Bukti bayar QRIS baru: Rp' . number_format($this->payment->total_amount, 0, ',', '.'))
-            ->line('Pembeli mengunggah bukti bayar biaya booking sebesar Rp' . number_format($this->payment->total_amount, 0, ',', '.') . '.')
+            ->line('Ada bukti bayar baru (' . $this->payment->typeLabel() . ') sebesar Rp' . number_format($this->payment->total_amount, 0, ',', '.') . '.')
             ->line('Cocokkan nominalnya dengan mutasi di GoPay Merchant sebelum menyetujui.')
             ->action('Buka verifikasi pembayaran', route('admin.qris'));
     }

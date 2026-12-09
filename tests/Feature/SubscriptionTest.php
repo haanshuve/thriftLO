@@ -8,11 +8,13 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\UsesQrisStatic;
 use Tests\TestCase;
 
 class SubscriptionTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesQrisStatic;
 
     private User $seller;
 
@@ -64,6 +66,7 @@ class SubscriptionTest extends TestCase
             ->assertSessionHas('limit_reached', true);
         $this->assertDatabaseMissing('products', ['title' => 'Barang Keenam']);
 
+        $this->useQrisStatic();
         $this->actingAs($this->seller)->get(route('subscription.show'))->assertOk()
             ->assertSee('Kuota 5 produk gratis kamu sudah penuh')
             ->assertSee('Bayar Sekarang')
@@ -88,42 +91,37 @@ class SubscriptionTest extends TestCase
             ->assertSee('href="' . route('subscription.show') . '" class="shrink-0', false);
     }
 
-    public function test_simulated_payment_activates_thirty_days(): void
+    // Jalur simulasi lama sudah dihapus: tombol bayar dengan PAYMENT_DRIVER=simulation tidak mengaktifkan apa pun
+    public function test_old_simulated_payment_route_no_longer_activates(): void
     {
-        $this->travelTo(now()->startOfMinute());
+        config(['payment.driver' => 'simulation']);
 
         $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $this->formKey()])
             ->assertRedirect(route('subscription.show'))
-            ->assertSessionHas('success');
+            ->assertSessionHas('error');
 
-        $seller = $this->seller->fresh();
-        $this->assertTrue($seller->hasActiveSubscription());
-        $this->assertTrue($seller->subscription_expires_at->equalTo(now()->addDays(30)));
-        $this->assertSame(30, $seller->subscriptionDaysLeft());
-    }
+        $this->assertNull($this->seller->fresh()->subscription_expires_at);
+        $this->assertSame(0, \App\Models\SubscriptionPayment::count());
 
-    public function test_renewing_extends_from_current_expiry(): void
-    {
-        $this->travelTo(now()->startOfMinute());
-        $this->seller->forceFill(['subscription_expires_at' => now()->addDays(10)])->save();
-
-        $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $this->formKey()]);
-
-        $this->assertTrue($this->seller->fresh()->subscription_expires_at->equalTo(now()->addDays(40)));
+        // Tidak ada GET yang mengaktifkan lewat URL langsung
+        $this->actingAs($this->seller)->get('/seller/langganan/bayar')->assertStatus(405);
+        $this->actingAs($this->seller)->get(route('subscription.show'))->assertOk()
+            ->assertSee('Pembayaran langganan belum tersedia')
+            ->assertDontSee('Mode simulasi');
     }
 
     public function test_subscribed_seller_can_list_beyond_free_quota(): void
     {
         $this->products(5);
-        $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $this->formKey()]);
+        $this->seller->forceFill(['subscription_expires_at' => now()->addDays(30)])->save();
 
         $this->upload('Barang Keenam')->assertSessionHasNoErrors();
         $this->assertDatabaseHas('products', ['title' => 'Barang Keenam']);
     }
 
-    public function test_payment_is_refused_when_simulation_is_off(): void
+    public function test_payment_is_refused_without_real_payment_driver(): void
     {
-        config(['thriftlo.subscription.simulate_payment' => false]);
+        config(['payment.driver' => 'simulation']);
 
         $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $this->formKey()])
             ->assertSessionHas('error');
@@ -158,8 +156,11 @@ class SubscriptionTest extends TestCase
             ->assertSee('2 produk disembunyikan dari katalog')
             ->assertSee('Disembunyikan');
 
-        // Berlangganan lagi: semua produk tampil kembali
-        $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $this->formKey()]);
+        // Berlangganan lagi (tagihan lunas): semua produk tampil kembali
+        $payment = \App\Models\SubscriptionPayment::create([
+            'user_id' => $this->seller->id, 'amount' => 5000, 'days' => 30, 'status' => \App\Models\SubscriptionPayment::PENDING, 'source' => 'qris_static',
+        ]);
+        $payment->markPaid();
         $this->get('/')->assertSee('Barang Available 6')->assertSee('Barang Available 7');
     }
 

@@ -4,6 +4,7 @@ use App\Models\Booking;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\QrisPayment;
+use App\Models\SubscriptionPayment;
 use App\Models\User;
 use Database\Seeders\DemoProductSeeder;
 use Illuminate\Foundation\Inspiring;
@@ -75,6 +76,10 @@ Schedule::command('thriftlo:release-escrow')->hourly()->withoutOverlapping();
 Artisan::command('thriftlo:release-expired-payments', function () {
     $released = Booking::releaseExpiredPayments();
     $this->info("{$released} booking yang tagihan QRIS-nya kedaluwarsa dilepas.");
+
+    // Tagihan langganan penjual yang lewat batas: masa aktif tidak berubah
+    $expired = SubscriptionPayment::expireOverdue();
+    $this->info("{$expired} tagihan langganan kedaluwarsa.");
 
     return 0;
 })->purpose('Lepas booking COD yang tagihan QRIS biaya bookingnya sudah kedaluwarsa');

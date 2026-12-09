@@ -3,13 +3,15 @@
 namespace App\Payments;
 
 use App\Models\Booking;
+use App\Models\SubscriptionPayment;
+use App\Models\User;
 use Carbon\CarbonInterface;
 use Midtrans\Config;
 use Midtrans\CoreApi;
 use Throwable;
 
 // QRIS lewat Midtrans Core API. Lunas atau tidaknya ditentukan webhook, bukan respons charge ini.
-class MidtransGateway implements BookingFeeGateway
+class MidtransGateway implements BookingFeeGateway, SubscriptionChargeGateway
 {
     public function isSimulation(): bool
     {
@@ -17,6 +19,16 @@ class MidtransGateway implements BookingFeeGateway
     }
 
     public function createQrisCharge(Booking $booking): QrisCharge
+    {
+        return $this->charge($booking->payment_order_id, (int) $booking->booking_fee, 'booking-fee', 'Biaya booking COD thriftLO', $booking->user);
+    }
+
+    public function createSubscriptionCharge(SubscriptionPayment $payment): QrisCharge
+    {
+        return $this->charge($payment->payment_order_id, (int) $payment->amount, 'subscription', 'Langganan penjual thriftLO ' . $payment->days . ' hari', $payment->user);
+    }
+
+    private function charge(string $orderId, int $amount, string $itemId, string $itemName, ?User $customer): QrisCharge
     {
         $serverKey = (string) config('midtrans.server_key');
         if ($serverKey === '') {
@@ -32,18 +44,18 @@ class MidtransGateway implements BookingFeeGateway
             $response = CoreApi::charge([
                 'payment_type'        => 'qris',
                 'transaction_details' => [
-                    'order_id'     => $booking->payment_order_id,
-                    'gross_amount' => $booking->booking_fee,
+                    'order_id'     => $orderId,
+                    'gross_amount' => $amount,
                 ],
                 'item_details' => [[
-                    'id'       => 'booking-fee',
-                    'price'    => $booking->booking_fee,
+                    'id'       => $itemId,
+                    'price'    => $amount,
                     'quantity' => 1,
-                    'name'     => 'Biaya booking COD thriftLO',
+                    'name'     => $itemName,
                 ]],
                 'customer_details' => [
-                    'first_name' => $booking->user?->name,
-                    'email'      => $booking->user?->email,
+                    'first_name' => $customer?->name,
+                    'email'      => $customer?->email,
                 ],
                 'qris'          => ['acquirer' => config('midtrans.qris_acquirer')],
                 'custom_expiry' => ['expiry_duration' => $minutes, 'unit' => 'minute'],

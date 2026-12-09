@@ -35,7 +35,7 @@
             </div>
         @endif
 
-        <!-- Status paket saat ini -->
+        <!-- Status paket saat ini (aktif sampai tanggal X / gratis) -->
         @if($isSubscribed)
             <section class="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/40 p-4 sm:p-5">
                 <p class="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Paket aktif</p>
@@ -70,6 +70,42 @@
             @endif
         @endif
 
+        <!-- Status tagihan langganan terakhir -->
+        @php
+            $billStatus = $openPayment?->displayStatus()
+                ?? (in_array($lastPayment?->status, [\App\Models\SubscriptionPayment::EXPIRED, \App\Models\SubscriptionPayment::FAILED], true) ? 'expired' : null);
+            $billTotal = $openPayment?->qrisPayment?->total_amount ?? $openPayment?->amount;
+        @endphp
+        @if($billStatus === 'awaiting_payment')
+            <section class="rounded-lg border border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 px-4 py-3 text-sm text-orange-900 dark:text-orange-200 flex items-center justify-between gap-3" role="status">
+                <div>
+                    <p class="font-semibold">Menunggu pembayaran</p>
+                    <p class="text-xs mt-0.5">Tagihan langganan Rp{{ number_format($billTotal, 0, ',', '.') }}@if($openPayment->payment_expires_at), bayar sebelum {{ $openPayment->payment_expires_at->locale('id')->translatedFormat('j F Y, H:i') }} WIB @endif. Masa aktif bertambah setelah pembayaran diterima.</p>
+                </div>
+                <a href="{{ route('subscription.payment', $openPayment) }}" class="shrink-0 rounded-lg bg-emerald-700 hover:bg-emerald-800 px-3 py-1.5 text-white text-xs font-semibold">Bayar sekarang</a>
+            </section>
+        @elseif($billStatus === 'awaiting_verification')
+            <section class="rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 px-4 py-3 text-sm text-sky-900 dark:text-sky-200 flex items-center justify-between gap-3" role="status">
+                <div>
+                    <p class="font-semibold">Menunggu verifikasi</p>
+                    <p class="text-xs mt-0.5">Bukti bayar Rp{{ number_format($billTotal, 0, ',', '.') }} sedang dicek admin. Masa aktif bertambah setelah disetujui.</p>
+                </div>
+                <a href="{{ route('subscription.payment', $openPayment) }}" class="shrink-0 rounded-lg border border-sky-300 dark:border-sky-700 px-3 py-1.5 text-xs font-semibold">Lihat</a>
+            </section>
+        @elseif($billStatus === 'rejected')
+            <section class="rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-300 flex items-center justify-between gap-3" role="alert">
+                <div>
+                    <p class="font-semibold">Bukti bayar ditolak</p>
+                    <p class="text-xs mt-0.5">Alasan: {{ $openPayment->qrisPayment->reject_reason }}</p>
+                </div>
+                <a href="{{ route('subscription.payment', $openPayment) }}" class="shrink-0 rounded-lg bg-rose-700 hover:bg-rose-800 px-3 py-1.5 text-white text-xs font-semibold">Unggah ulang</a>
+            </section>
+        @elseif($billStatus === 'expired')
+            <p class="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 px-4 py-3 text-sm text-slate-600 dark:text-slate-400" role="status">
+                Tagihan langganan terakhir <strong>kedaluwarsa</strong> sebelum dibayar, jadi masa aktif tidak berubah. Buat tagihan baru dengan tombol di bawah.
+            </p>
+        @endif
+
         <!-- Perbandingan paket -->
         <section class="grid sm:grid-cols-2 gap-3" aria-label="Pilihan paket">
             <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-4">
@@ -91,7 +127,10 @@
                     <li>✓ Perpanjang kapan saja, sisa hari tidak hangus</li>
                 </ul>
 
-                @if($user->seller_status === 'verified')
+                @if($user->seller_status === 'verified' && $openPayment)
+                    <a href="{{ route('subscription.payment', $openPayment) }}" class="mt-4 w-full h-11 inline-flex items-center justify-center rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold">Lanjutkan pembayaran</a>
+                @elseif($user->seller_status === 'verified' && $gatewayAvailable)
+                    {{-- Hanya membuat tagihan; masa aktif bertambah setelah pembayaran diterima --}}
                     <form action="{{ route('subscription.pay') }}" method="POST" class="mt-4"
                           onsubmit="this.querySelector('button').disabled = true">
                         @csrf
@@ -100,9 +139,9 @@
                             {{ $isSubscribed ? 'Perpanjang ' . $plan['days'] . ' hari' : 'Bayar Sekarang' }} · {{ $price }}
                         </button>
                     </form>
-                    @if($plan['simulate_payment'])
-                        <p class="mt-2 text-[11px] text-slate-400 text-center">Mode simulasi: pembayaran langsung berhasil tanpa memotong saldo.</p>
-                    @endif
+                    <p class="mt-2 text-[11px] text-slate-500 dark:text-slate-400 text-center">Lanjut ke halaman pembayaran QRIS. Masa aktif bertambah setelah pembayaran diterima.</p>
+                @elseif($user->seller_status === 'verified')
+                    <p class="mt-4 text-sm text-slate-500 dark:text-slate-400 text-center">Pembayaran langganan belum tersedia. Coba lagi nanti, ya.</p>
                 @else
                     <p class="mt-4 text-sm text-slate-500 dark:text-slate-400 text-center">Bisa berlangganan setelah verifikasi KYC disetujui admin.</p>
                 @endif

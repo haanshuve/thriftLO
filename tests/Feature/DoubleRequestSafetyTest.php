@@ -9,6 +9,7 @@ use App\Models\SubscriptionPayment;
 use App\Models\User;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\UsesQrisStatic;
 use Tests\TestCase;
 
 /**
@@ -19,6 +20,7 @@ use Tests\TestCase;
 class DoubleRequestSafetyTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesQrisStatic;
 
     private User $seller;
     private User $buyer;
@@ -115,16 +117,17 @@ class DoubleRequestSafetyTest extends TestCase
         $this->assertSame(1, Booking::where('fee_status', Booking::FEE_PAID)->count());
     }
 
-    public function test_subscription_payment_double_click_creates_one_payment_and_one_period(): void
+    public function test_subscription_payment_double_click_creates_one_bill_and_no_period(): void
     {
+        $this->useQrisStatic();
         $key = $this->formKey();
 
-        $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $key])->assertSessionHas('success');
-        $expires = $this->seller->fresh()->subscription_expires_at;
-        $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $key])->assertSessionHas('success');
+        $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $key])->assertRedirect();
+        $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $key])
+            ->assertRedirect(route('subscription.payment', SubscriptionPayment::sole()));
 
         $this->assertSame(1, SubscriptionPayment::count());
-        $this->assertEquals($expires, $this->seller->fresh()->subscription_expires_at);
+        $this->assertNull($this->seller->fresh()->subscription_expires_at);
     }
 
     // --- 3. Escrow ----------------------------------------------------------------------------------

@@ -13,11 +13,13 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\UsesQrisStatic;
 use Tests\TestCase;
 
 class IdempotencyAndConcurrencyTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesQrisStatic;
 
     private User $seller;
     private User $buyer;
@@ -225,36 +227,42 @@ class IdempotencyAndConcurrencyTest extends TestCase
 
     // ---------------------------------------------------------------- Langganan
 
-    public function test_subscription_payment_submitted_twice_is_charged_once(): void
+    public function test_subscription_payment_submitted_twice_creates_one_bill(): void
     {
+        $this->useQrisStatic();
         $key = $this->formKey();
 
-        $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $key])->assertSessionHas('success');
-        $expires = $this->seller->fresh()->subscription_expires_at;
-
-        $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $key])
-            ->assertSessionHas('success', fn ($msg) => str_contains($msg, 'Pembayaran ini sudah diproses'));
-
-        $this->assertTrue($this->seller->fresh()->subscription_expires_at->equalTo($expires));
+        $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $key]);
         $payment = SubscriptionPayment::sole();
-        $this->assertSame(5000, $payment->amount);
-        $this->assertSame(30, $payment->days);
-        $this->assertSame('simulasi', $payment->source);
+        $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $key])
+            ->assertRedirect(route('subscription.payment', $payment));
+
+        // Tagihan saja, belum lunas: masa aktif tidak berubah
+        $this->assertNull($this->seller->fresh()->subscription_expires_at);
+        $payment = SubscriptionPayment::sole();
+        $this->assertSame(SubscriptionPayment::PENDING, $payment->status);
+        $this->assertSame((int) config('thriftlo.subscription.price'), $payment->amount);
+        $this->assertSame((int) config('thriftlo.subscription.days'), $payment->days);
+        $this->assertSame('qris_static', $payment->source);
     }
 
-    public function test_two_separate_payments_both_extend_without_lost_update(): void
+    public function test_two_separate_paid_bills_both_extend_without_lost_update(): void
     {
         $this->freezeSecond();
 
-        $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $this->formKey()]);
-        $this->actingAs($this->seller)->post(route('subscription.pay'), ['idempotency_key' => $this->formKey()]);
+        foreach ([1, 2] as $i) {
+            SubscriptionPayment::create([
+                'user_id' => $this->seller->id, 'amount' => 5000, 'days' => 30, 'status' => SubscriptionPayment::PENDING, 'source' => 'qris_static',
+            ])->markPaid();
+        }
 
         $this->assertTrue($this->seller->fresh()->subscription_expires_at->equalTo(now()->addDays(60)));
-        $this->assertSame(2, SubscriptionPayment::count());
+        $this->assertSame(2, SubscriptionPayment::where('status', SubscriptionPayment::PAID)->count());
     }
 
     public function test_subscription_payment_without_token_is_rejected(): void
     {
+        $this->useQrisStatic();
         $this->actingAs($this->seller)->post(route('subscription.pay'))
             ->assertSessionHasErrors(['idempotency_key' => FormToken::EXPIRED_MESSAGE]);
 

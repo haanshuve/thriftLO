@@ -47,7 +47,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Langganan penjual (Rp5.000/bulan untuk produk unlimited)
     Route::get('/seller/langganan', [SubscriptionController::class, 'show'])->name('subscription.show');
+    // Bayar/Perpanjang hanya membuat tagihan pending; masa aktif bertambah setelah lunas (admin/webhook)
     Route::post('/seller/langganan/bayar', [SubscriptionController::class, 'pay'])->name('subscription.pay');
+    Route::get('/seller/langganan/pembayaran/{subscriptionPayment}', [SubscriptionController::class, 'payment'])->name('subscription.payment');
+    Route::get('/seller/langganan/pembayaran/{subscriptionPayment}/status', [SubscriptionController::class, 'status'])->name('subscription.payStatus');
+    Route::post('/seller/langganan/pembayaran/{subscriptionPayment}/bukti', [QrisPaymentController::class, 'uploadSubscriptionProof'])
+        ->middleware('throttle:5,1')->name('subscription.qrisProof');
 
     // Booking & Secure COD Smart QR Code
     Route::post('/product/{id}/book', [ProductController::class, 'bookProduct'])->name('product.book');

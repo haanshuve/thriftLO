@@ -13,12 +13,14 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /*
- * Pembayaran biaya booking lewat QRIS statis merchant (PAYMENT_DRIVER=qris_static).
+ * Pembayaran lewat QRIS statis merchant (PAYMENT_DRIVER=qris_static) untuk salah satu tagihan:
+ * biaya booking COD (booking_id) atau langganan penjual (subscription_payment_id).
  * Alur: pending -> (pembeli unggah bukti) submitted -> (admin) paid | rejected -> (unggah ulang) submitted.
  * pending/rejected yang lewat expires_at -> expired, booking dilepas. submitted tidak pernah kedaluwarsa
  * otomatis: pembeli sudah mengaku membayar, jadi admin yang memutuskan.
  *
- * Kunci baris selalu berurutan booking -> qris_payment (sama dengan Booking::failPayment) supaya
+ * Kunci baris selalu berurutan tagihan (booking/langganan) -> qris_payment (sama dengan
+ * Booking::failPayment dan SubscriptionPayment::fail) supaya
  * persetujuan, penolakan, unggah bukti, dan kedaluwarsa yang bersamaan tidak saling deadlock.
  */
 class QrisPayment extends Model
@@ -48,6 +50,7 @@ class QrisPayment extends Model
 
     protected $fillable = [
         'booking_id',
+        'subscription_payment_id',
         'user_id',
         'mode',
         'base_amount',
@@ -85,9 +88,60 @@ class QrisPayment extends Model
         return $this->belongsTo(Booking::class);
     }
 
+    public function subscriptionPayment()
+    {
+        return $this->belongsTo(SubscriptionPayment::class);
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function isSubscription(): bool
+    {
+        return $this->subscription_payment_id !== null;
+    }
+
+    // Label jenis tagihan untuk admin dan notifikasi
+    public function typeLabel(): string
+    {
+        return $this->isSubscription() ? 'Langganan penjual' : 'Booking COD';
+    }
+
+    // Tagihan yang dibayar: Booking atau SubscriptionPayment
+    public function payable(): Booking|SubscriptionPayment|null
+    {
+        return $this->isSubscription() ? $this->subscriptionPayment : $this->booking;
+    }
+
+    // Kunci baris tagihan (harus sebelum baris qris_payment) dan kembalikan versi terbarunya
+    private function lockPayable(): Booking|SubscriptionPayment|null
+    {
+        return $this->isSubscription()
+            ? SubscriptionPayment::whereKey($this->subscription_payment_id)->lockForUpdate()->first()
+            : Booking::whereKey($this->booking_id)->lockForUpdate()->first();
+    }
+
+    private static function payableIsAwaiting(Booking|SubscriptionPayment|null $payable): bool
+    {
+        return $payable instanceof Booking ? $payable->isAwaitingPayment() : (bool) $payable?->isPending();
+    }
+
+    // Tagihan gagal/kedaluwarsa; ikut menutup pembayaran QRIS ini di dalam kunci yang sama
+    private function failPayable(string $paymentStatus): bool
+    {
+        $payable = $this->payable();
+
+        return $payable instanceof Booking ? $payable->failPayment($paymentStatus) : (bool) $payable?->fail($paymentStatus);
+    }
+
+    // URL halaman bayar pemilik tagihan (untuk notifikasi dan redirect)
+    public function payUrl(): string
+    {
+        return $this->isSubscription()
+            ? route('subscription.payment', $this->subscription_payment_id)
+            : route('booking.pay', $this->booking_id);
     }
 
     public function reviewer()
@@ -96,29 +150,31 @@ class QrisPayment extends Model
     }
 
     /**
-     * Buat pembayaran pending untuk booking. Kode unik dipilih acak dari 1-99 yang totalnya belum
+     * Buat pembayaran pending untuk booking atau langganan. Kode unik dipilih acak dari 1-99 yang totalnya belum
      * dipakai pembayaran aktif lain; unique index active_total menjadi pengaman terakhir kalau dua
      * booking memilih kode yang sama bersamaan.
      *
      * @throws PaymentException kalau semua kode unik untuk nominal ini sedang dipakai
      */
-    public static function open(Booking $booking, string $mode, bool $withUniqueCode, CarbonInterface $expiresAt): self
+    public static function open(Booking|SubscriptionPayment $payable, string $mode, bool $withUniqueCode, CarbonInterface $expiresAt): self
     {
-        $base = (int) $booking->booking_fee;
+        $isBooking = $payable instanceof Booking;
+        $base = $isBooking ? (int) $payable->booking_fee : (int) $payable->amount;
 
         for ($attempt = 0; $attempt < 5; $attempt++) {
             $code = $withUniqueCode ? self::pickUniqueCode($base) : 0;
 
             try {
                 return self::create([
-                    'booking_id'   => $booking->id,
-                    'user_id'      => $booking->user_id,
-                    'mode'         => $mode,
-                    'base_amount'  => $base,
-                    'unique_code'  => $code,
-                    'total_amount' => $base + $code,
-                    'status'       => self::PENDING,
-                    'expires_at'   => $expiresAt,
+                    'booking_id'              => $isBooking ? $payable->id : null,
+                    'subscription_payment_id' => $isBooking ? null : $payable->id,
+                    'user_id'                 => $payable->user_id,
+                    'mode'                    => $mode,
+                    'base_amount'             => $base,
+                    'unique_code'             => $code,
+                    'total_amount'            => $base + $code,
+                    'status'                  => self::PENDING,
+                    'expires_at'              => $expiresAt,
                 ]);
             } catch (UniqueConstraintViolationException $e) {
                 // Kode yang sama baru saja diambil booking lain: pilih ulang
@@ -198,10 +254,10 @@ class QrisPayment extends Model
 
         $previous = null;
         $saved = DB::transaction(function () use ($path, &$previous) {
-            $booking = Booking::whereKey($this->booking_id)->lockForUpdate()->first();
+            $payable = $this->lockPayable();
             $locked = self::whereKey($this->id)->lockForUpdate()->first();
 
-            if (!$booking?->isAwaitingPayment() || !$locked?->canUploadProof()) {
+            if (!self::payableIsAwaiting($payable) || !$locked?->canUploadProof()) {
                 return false;
             }
 
@@ -227,15 +283,16 @@ class QrisPayment extends Model
     }
 
     /**
-     * Admin menyetujui: biaya booking lunas lewat jalur yang sama dengan webhook Midtrans
-     * (Booking::markFeePaid). Idempotent: persetujuan kedua tidak memproses ulang.
+     * Admin menyetujui: tagihan lunas lewat jalur yang sama dengan webhook Midtrans
+     * (Booking::markFeePaid untuk biaya booking, SubscriptionPayment::markPaid untuk langganan).
+     * Idempotent: persetujuan kedua tidak memproses ulang.
      *
      * @return string paid | already_paid | invalid
      */
     public function approve(User $admin): string
     {
         return DB::transaction(function () use ($admin) {
-            Booking::whereKey($this->booking_id)->lockForUpdate()->first();
+            $payable = $this->lockPayable();
             $locked = self::whereKey($this->id)->lockForUpdate()->first();
 
             if ($locked?->status === self::PAID) {
@@ -245,8 +302,8 @@ class QrisPayment extends Model
                 return 'invalid';
             }
 
-            $result = $locked->booking->markFeePaid();
-            if (!in_array($result, ['paid', 'late_forfeited'], true)) {
+            $result = $payable instanceof Booking ? $payable->markFeePaid() : $payable?->markPaid();
+            if (!in_array($result, ['paid', 'late_forfeited', 'already_paid'], true)) {
                 return 'invalid';
             }
 
@@ -263,13 +320,13 @@ class QrisPayment extends Model
     }
 
     /**
-     * Admin menolak bukti. Pembeli boleh mengunggah bukti baru selama belum lewat expires_at;
-     * kalau sudah lewat, booking langsung dilepas.
+     * Admin menolak bukti. Pemilik tagihan boleh mengunggah bukti baru selama belum lewat expires_at;
+     * kalau sudah lewat, tagihannya langsung kedaluwarsa (booking dilepas).
      */
     public function reject(User $admin, string $reason): bool
     {
         $rejected = DB::transaction(function () use ($admin, $reason) {
-            Booking::whereKey($this->booking_id)->lockForUpdate()->first();
+            $this->lockPayable();
             $locked = self::whereKey($this->id)->lockForUpdate()->first();
 
             if ($locked?->status !== self::SUBMITTED) {
@@ -289,7 +346,7 @@ class QrisPayment extends Model
         });
 
         if ($rejected && $this->expires_at->isPast()) {
-            $this->booking->failPayment('expire');
+            $this->failPayable('expire');
             $this->refresh();
         }
 
@@ -297,24 +354,25 @@ class QrisPayment extends Model
     }
 
     /**
-     * pending/rejected yang lewat expires_at -> expired, booking dilepas. Tidak menyentuh yang
+     * pending/rejected yang lewat expires_at -> expired, booking dilepas / tagihan langganan kedaluwarsa. Tidak menyentuh yang
      * sudah paid atau masih menunggu verifikasi (submitted).
      */
     public static function expireOverdue(): int
     {
         $expired = 0;
 
-        $overdue = self::whereIn('status', self::UNPAID_STATUSES)->where('expires_at', '<', now())->with('booking')->get();
+        $overdue = self::whereIn('status', self::UNPAID_STATUSES)->where('expires_at', '<', now())
+            ->with(['booking', 'subscriptionPayment'])->get();
 
         foreach ($overdue as $payment) {
-            if ($payment->booking?->isAwaitingPayment()) {
-                // failPayment mengubah status pembayaran ini juga, di dalam kunci yang sama
-                $expired += $payment->booking->failPayment('expire') ? 1 : 0;
+            if (self::payableIsAwaiting($payment->payable())) {
+                // failPayment/fail mengubah status pembayaran ini juga, di dalam kunci yang sama
+                $expired += $payment->failPayable('expire') ? 1 : 0;
 
                 continue;
             }
 
-            // Booking-nya sudah tidak menunggu pembayaran (data lama/manual): tutup pembayarannya saja
+            // Tagihannya sudah tidak menunggu pembayaran (data lama/manual): tutup pembayarannya saja
             $expired += DB::transaction(function () use ($payment) {
                 $locked = self::whereKey($payment->id)->lockForUpdate()->first();
                 if (!$locked || !in_array($locked->status, self::UNPAID_STATUSES, true)) {

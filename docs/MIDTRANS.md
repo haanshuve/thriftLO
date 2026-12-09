@@ -16,7 +16,7 @@ Default selalu `simulation`. Kalau `PAYMENT_DRIVER` tidak diisi, aplikasi tidak 
 | Pembayaran | Lewat Midtrans saat `PAYMENT_DRIVER=midtrans`? | Catatan |
 |---|---|---|
 | **Biaya booking COD** (`config/thriftlo.php` → `booking.fee`, saat ini Rp2.000) | **Ya** | QRIS dibuat lewat Core API, berlaku `MIDTRANS_EXPIRY_MINUTES` menit. Barang ditahan selama itu. |
-| **Langganan penjual** | **Belum** | Masih simulasi lewat `SUBSCRIPTION_SIMULATION`. Kalau `false`, tombol bayar menampilkan "Pembayaran online belum tersedia". |
+| **Langganan penjual** (`thriftlo.subscription.price`, saat ini Rp5.000/30 hari) | **Ya** | Tombol Bayar/Perpanjang membuat tagihan QRIS (order_id `TL-SUB-...`); masa aktif bertambah hanya setelah webhook settlement. Tidak ada simulasi lagi: dengan `PAYMENT_DRIVER=simulation` langganan tidak bisa dibeli. |
 | **Escrow pesanan Kirim** | **Belum** | Checkout Kirim langsung tercatat dibayar (simulasi). Pencairan ke penjual hanya pencatatan status; tidak ada payout sungguhan. |
 
 Kode terkait:
@@ -46,7 +46,6 @@ Isi nilainya hanya di `.env` server, **jangan pernah di-commit**.
 | `MIDTRANS_QRIS_ACQUIRER` | Tidak | `gopay` (default) atau `airpay shopee` |
 | `MIDTRANS_EXPIRY_MINUTES` | Tidak | Masa berlaku QR dalam menit, default `15` |
 | `APP_URL` | Ya | Harus `https://thriftlo.my.id` di server, karena dipakai untuk URL webhook |
-| `SUBSCRIPTION_SIMULATION` | Tidak | Langganan penjual (masih simulasi, lihat tabel di atas) |
 
 ### Dua kunci: Server Key dan Signature Secret Key
 

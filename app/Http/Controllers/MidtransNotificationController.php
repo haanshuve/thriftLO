@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\Models\SubscriptionPayment;
 use App\Payments\MidtransSignature;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,6 +33,11 @@ class MidtransNotificationController extends Controller
             Log::warning('Diagnostik signature Midtrans (sementara)', self::signatureDiagnostics($received, $payload));
 
             return self::forbidden();
+        }
+
+        // Langganan penjual (order_id TL-SUB-...): jalur mark paid yang sama dengan persetujuan admin
+        if ($subscription = SubscriptionPayment::where('payment_order_id', $orderId)->first()) {
+            return $this->handleSubscription($subscription, $payload);
         }
 
         $booking = Booking::where('payment_order_id', $orderId)->first();
@@ -125,6 +131,42 @@ class MidtransNotificationController extends Controller
             'signature_key' => $keyInfo($signatureKey),
             'server_key' => $keyInfo($serverKey),
         ];
+    }
+
+    // Settlement -> SubscriptionPayment::markPaid (idempotent); expire/cancel/deny/failure -> tagihan gagal
+    private function handleSubscription(SubscriptionPayment $subscription, array $payload): JsonResponse
+    {
+        $orderId = $subscription->payment_order_id;
+
+        if ((int) round((float) $payload['gross_amount']) !== (int) $subscription->amount) {
+            Log::error('Notifikasi Midtrans: nominal tidak sesuai tagihan langganan', [
+                'order_id' => $orderId, 'gross_amount' => $payload['gross_amount'], 'amount' => $subscription->amount,
+            ]);
+
+            return self::unprocessable();
+        }
+
+        $status = (string) ($payload['transaction_status'] ?? '');
+
+        if (in_array($status, ['settlement', 'capture'], true) && $payload['status_code'] !== '200') {
+            Log::warning('Notifikasi Midtrans ditolak: status_code tidak sesuai transaction_status', [
+                'order_id' => $orderId, 'transaction_status' => $status, 'status_code' => $payload['status_code'],
+            ]);
+
+            return self::unprocessable();
+        }
+
+        $result = match (true) {
+            $status === 'settlement',
+            $status === 'capture' && ($payload['fraud_status'] ?? null) === 'accept' => $subscription->markPaid(),
+            in_array($status, ['expire', 'cancel', 'deny'], true)                       => $subscription->fail($status) ? 'failed' : 'ignored',
+            $status === 'failure'                                                        => $subscription->fail('deny') ? 'failed' : 'ignored',
+            default                                                                      => 'ignored',
+        };
+
+        Log::info('Notifikasi Midtrans langganan diproses', ['order_id' => $orderId, 'transaction_status' => $status, 'result' => $result]);
+
+        return self::accepted();
     }
 
     // Diterima (termasuk notifikasi ganda yang tidak mengubah apa pun): Midtrans berhenti mengirim ulang

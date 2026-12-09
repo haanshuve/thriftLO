@@ -116,6 +116,22 @@ Yang dicocokkan admin sebelum menyetujui:
 Notifikasi email: admin saat ada bukti baru; pembeli saat disetujui/ditolak. Kegagalan kirim email
 dicatat di log tanpa isi pesan dan tidak membatalkan persetujuan/penolakan.
 
+## Langganan penjual
+
+Langganan penjual (`thriftlo.subscription.price` per `thriftlo.subscription.days` hari) memakai alur
+yang sama. Tombol **Bayar / Perpanjang** di `/seller/langganan` hanya membuat tagihan pending
+(`subscription_payments.status = pending`) lalu membuka halaman bayar: QR, total + kode unik, hitung
+mundur, unggah bukti. **Masa aktif tidak berubah** sampai tagihan lunas.
+
+- Lunas hanya lewat `SubscriptionPayment::markPaid()`: dipanggil saat admin menyetujui di
+  **Verifikasi QRIS** (tagihan berlabel "Langganan penjual"), atau oleh webhook settlement kalau
+  `PAYMENT_DRIVER=midtrans`.
+- Masih aktif: +30 hari dari tanggal berakhir saat ini. Sudah habis: +30 hari dari saat disetujui.
+  Persetujuan atau webhook ganda tidak menambah dua kali.
+- Kalau masih ada tagihan pending yang belum kedaluwarsa, tombol membuka tagihan itu, bukan membuat baru.
+- Tidak ada lagi mode simulasi (`SUBSCRIPTION_SIMULATION` dihapus). Dengan `PAYMENT_DRIVER=simulation`
+  langganan tidak bisa dibeli.
+
 ## Keamanan
 
 - Bukti bayar disimpan di disk privat (`storage/app/private/qris-proofs`) dan hanya bisa dibuka lewat
