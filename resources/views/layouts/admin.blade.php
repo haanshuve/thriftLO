@@ -41,6 +41,9 @@
                     @if($routeName === 'admin.sellers' && $pendingSellers > 0)
                         <span class="min-w-[22px] text-center text-[11px] font-bold px-1.5 py-0.5 rounded-full {{ $active ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300' : 'bg-amber-400 text-amber-950' }}" title="{{ $pendingSellers }} penjual menunggu verifikasi">{{ $pendingSellers }}</span>
                     @endif
+                    @if($routeName === 'admin.qris' && $pendingQris > 0)
+                        <span class="min-w-[22px] text-center text-[11px] font-bold px-1.5 py-0.5 rounded-full {{ $active ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300' : 'bg-amber-400 text-amber-950' }}" title="{{ $pendingQris }} bukti bayar menunggu verifikasi">{{ $pendingQris }}</span>
+                    @endif
                 </a>
             @endforeach
         </nav>

@@ -7,6 +7,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\QrisPayment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
@@ -23,7 +24,13 @@ class AdminPanelTest extends TestCase
     {
         $seller = User::factory()->create(['role' => 'penjual', 'seller_status' => 'pending']);
         $product = Product::create(['user_id' => $seller->id, 'title' => 'Barang', 'price' => 1000, 'image_url' => 'p.jpg', 'status' => 'Available']);
-        $params = ['id' => $seller->id, 'user' => $seller->id, 'product' => $product->id, 'category' => Category::first()->id, 'brand' => Brand::first()->id];
+        $booking = Booking::create([
+            'product_id' => $product->id, 'user_id' => $seller->id, 'qr_token' => 'TL-ADMQRIS1', 'cod_location' => 'Nagoya',
+            'cod_schedule' => now()->addDay(), 'status_cod' => Booking::AWAITING_PAYMENT, 'booking_fee' => 2000,
+            'fee_status' => Booking::FEE_PENDING, 'payment_expires_at' => now()->addDay(),
+        ]);
+        $qrisPayment = QrisPayment::open($booking, QrisPayment::MODE_DYNAMIC, true, now()->addDay());
+        $params = ['id' => $seller->id, 'user' => $seller->id, 'product' => $product->id, 'category' => Category::first()->id, 'brand' => Brand::first()->id, 'qrisPayment' => $qrisPayment->id];
 
         $routes = collect(Route::getRoutes()->getRoutesByName())
             ->filter(fn ($route, $name) => str_starts_with($name, 'admin.'))

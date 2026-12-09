@@ -2,6 +2,10 @@
 
 namespace App\Console\Commands;
 
+use App\Models\QrisPayment;
+use App\Payments\QrisStaticGateway;
+use App\Services\Qris\InvalidQrisPayload;
+use App\Services\Qris\StaticToDynamic;
 use Illuminate\Console\Command;
 
 /**
@@ -39,14 +43,19 @@ class PaymentCheck extends Command
             ['Mode Midtrans', $isProduction ? 'production (MIDTRANS_IS_PRODUCTION=true)' : 'sandbox (MIDTRANS_IS_PRODUCTION=false)'],
             ['URL webhook (Notification URL)', $webhookUrl],
             ['Langganan penjual', config('thriftlo.subscription.simulate_payment') ? 'simulasi (SUBSCRIPTION_SIMULATION=true)' : 'pembayaran online belum tersedia'],
+            ...($driver === 'qris_static' ? $this->qrisRows() : []),
         ]);
 
-        $warnings = $this->warnings($driver, $serverKey, $signatureKey, $isProduction, $appEnv, $webhookUrl);
+        $warnings = $driver === 'qris_static'
+            ? $this->qrisWarnings()
+            : $this->warnings($driver, $serverKey, $signatureKey, $isProduction, $appEnv, $webhookUrl);
 
         if ($warnings === []) {
-            $this->info($driver === 'midtrans'
-                ? 'Siap: biaya booking COD dibayar lewat Midtrans.'
-                : 'Mode simulasi: tidak ada uang sungguhan. Lihat docs/MIDTRANS.md untuk mengaktifkan Midtrans.');
+            $this->info(match ($driver) {
+                'midtrans'    => 'Siap: biaya booking COD dibayar lewat Midtrans.',
+                'qris_static' => 'Siap: biaya booking COD dibayar lewat QRIS statis, diverifikasi admin di /admin/pembayaran-qris.',
+                default       => 'Mode simulasi: tidak ada uang sungguhan. Lihat docs/MIDTRANS.md untuk mengaktifkan Midtrans.',
+            });
 
             return self::SUCCESS;
         }
@@ -64,8 +73,8 @@ class PaymentCheck extends Command
         $warnings = [];
         $sandboxKey = str_starts_with($serverKey, self::SANDBOX_PREFIX);
 
-        if (!in_array($driver, ['simulation', 'midtrans'], true)) {
-            $warnings[] = "PAYMENT_DRIVER \"{$driver}\" tidak dikenal; aplikasi memakai simulation. Isi simulation atau midtrans.";
+        if (!in_array($driver, ['simulation', 'midtrans', 'qris_static'], true)) {
+            $warnings[] = "PAYMENT_DRIVER \"{$driver}\" tidak dikenal; aplikasi memakai simulation. Isi simulation, midtrans, atau qris_static.";
         }
 
         if ($driver === 'midtrans' && $serverKey === '') {
@@ -96,6 +105,64 @@ class PaymentCheck extends Command
         }
 
         return $warnings;
+    }
+
+    // Status QRIS statis. Payload tidak pernah dicetak, hanya terisi/valid dan panjangnya.
+    /** @return list<array{0: string, 1: string}> */
+    private function qrisRows(): array
+    {
+        $payload = (string) config('payment.qris_static.payload');
+        $valid = $this->qrisPayloadError($payload) === null;
+
+        return [
+            ['QRIS_MODE', (string) config('payment.qris_static.mode')],
+            ['QRIS_STATIC_PAYLOAD', $payload === '' ? '(kosong)' : 'terisi (' . strlen($payload) . ' karakter, ' . ($valid ? 'valid' : 'TIDAK valid') . ')'],
+            ['QRIS_STATIC_IMAGE', QrisStaticGateway::staticImagePath() !== null ? 'file ditemukan' : '(tidak ada)'],
+            ['QRIS_MERCHANT_NAME', (string) config('payment.qris_static.merchant_name')],
+            ['Kode unik', QrisStaticGateway::usesUniqueCode() ? 'aktif (+1..99 rupiah)' : 'mati'],
+            ['QRIS_EXPIRE_HOURS', (string) config('payment.qris_static.expire_hours')],
+        ];
+    }
+
+    /** @return list<string> */
+    private function qrisWarnings(): array
+    {
+        $mode = (string) config('payment.qris_static.mode');
+        $payload = (string) config('payment.qris_static.payload');
+        $warnings = [];
+
+        if (!in_array($mode, QrisPayment::MODES, true)) {
+            $warnings[] = "QRIS_MODE \"{$mode}\" tidak dikenal. Isi dynamic atau static_unique.";
+        }
+
+        if ($mode === QrisPayment::MODE_DYNAMIC && ($error = $this->qrisPayloadError($payload)) !== null) {
+            $warnings[] = 'QRIS_MODE=dynamic tapi QRIS_STATIC_PAYLOAD tidak bisa dipakai: ' . $error;
+        }
+
+        if ($mode === QrisPayment::MODE_STATIC_UNIQUE && QrisStaticGateway::staticImagePath() === null) {
+            $warnings[] = 'QRIS_MODE=static_unique tapi file QRIS_STATIC_IMAGE tidak ditemukan.';
+        }
+
+        if ($mode === QrisPayment::MODE_STATIC_UNIQUE && !config('payment.qris_static.unique_code')) {
+            $warnings[] = 'QRIS_UNIQUE_CODE=false diabaikan: mode static_unique selalu memakai kode unik.';
+        }
+
+        return $warnings;
+    }
+
+    private function qrisPayloadError(string $payload): ?string
+    {
+        if ($payload === '') {
+            return 'kosong.';
+        }
+
+        try {
+            StaticToDynamic::validate($payload);
+
+            return null;
+        } catch (InvalidQrisPayload $e) {
+            return $e->getMessage();
+        }
     }
 
     // Awalan 4 karakter + panjang, cukup untuk mencocokkan dengan dashboard tanpa membuka kuncinya

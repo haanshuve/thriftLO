@@ -9,6 +9,7 @@ use App\Http\Controllers\BrandController;
 use App\Http\Controllers\MidtransNotificationController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\QrisPaymentController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Admin;
@@ -56,6 +57,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/booking/{booking}/bayar', [BookingPaymentController::class, 'show'])->name('booking.pay');
     Route::get('/booking/{booking}/bayar/status', [BookingPaymentController::class, 'status'])->name('booking.payStatus');
 
+    // QRIS statis (PAYMENT_DRIVER=qris_static): pembeli mengunggah bukti bayar, admin memverifikasi.
+    // Dibatasi 5 unggahan per menit per akun.
+    Route::post('/booking/{booking}/bayar/bukti', [QrisPaymentController::class, 'uploadProof'])
+        ->middleware('throttle:5,1')->name('booking.qrisProof');
+
     // Pembatalan booking COD oleh pembeli atau penjual: biaya booking selalu menjadi milik platform
     Route::patch('/booking/{booking}/cancel', [BookingCancellationController::class, 'cancelByBuyer'])->name('booking.cancel');
     Route::patch('/seller/booking/{booking}/cancel', [BookingCancellationController::class, 'cancelBySeller'])->name('booking.sellerCancel');
@@ -91,6 +97,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('/profile/titik-cod', [ProfileController::class, 'destroyCodPoint'])->name('profile.cod-point.destroy');
 });
 
+// Bukti bayar & gambar QR statis QRIS: pembeli pemiliknya atau admin (QrisPaymentPolicy::view).
+// Tanpa 'verified' supaya admin yang belum verifikasi email tetap bisa membuka bukti dari panel admin.
+Route::middleware('auth')->group(function () {
+    Route::get('/pembayaran-qris/{qrisPayment}/bukti', [QrisPaymentController::class, 'proof'])->name('qris.proof');
+    Route::get('/pembayaran-qris/{qrisPayment}/qr-statis', [QrisPaymentController::class, 'staticImage'])->name('qris.staticImage');
+});
+
 // Panel Admin (layout terpisah dari marketplace). Semua rute di sini khusus role admin.
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [Admin\DashboardController::class, 'index'])->name('dashboard');
@@ -103,6 +116,11 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/seller/{id}/reject', [AdminController::class, 'rejectSeller'])->name('rejectSeller');
 
     Route::get('/transaksi', [Admin\TransactionController::class, 'index'])->name('transactions');
+
+    // Verifikasi pembayaran QRIS statis (PAYMENT_DRIVER=qris_static)
+    Route::get('/pembayaran-qris', [Admin\QrisPaymentController::class, 'index'])->name('qris');
+    Route::post('/pembayaran-qris/{qrisPayment}/setujui', [Admin\QrisPaymentController::class, 'approve'])->name('qris.approve');
+    Route::post('/pembayaran-qris/{qrisPayment}/tolak', [Admin\QrisPaymentController::class, 'reject'])->name('qris.reject');
 
     Route::get('/pengguna', [Admin\UserController::class, 'index'])->name('users');
     Route::patch('/pengguna/{user}/nonaktifkan', [Admin\UserController::class, 'deactivate'])->name('users.deactivate');

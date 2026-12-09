@@ -13,9 +13,14 @@ class BookingPaymentController extends Controller
     {
         abort_unless((int) $booking->user_id === (int) Auth::id(), 403);
         Booking::releaseExpiredPayments();
-        $booking->refresh()->load('product');
+        $booking->refresh()->load(['product', 'qrisPayment']);
 
         if ($booking->isAwaitingPayment()) {
+            // QRIS statis: tanpa webhook, jadi halamannya juga tempat mengunggah bukti bayar
+            if ($booking->qrisPayment) {
+                return view('booking-pay-qris', ['booking' => $booking, 'payment' => $booking->qrisPayment]);
+            }
+
             return view('booking-pay', ['booking' => $booking]);
         }
 

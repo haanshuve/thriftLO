@@ -3,6 +3,7 @@
 use App\Models\Booking;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\QrisPayment;
 use App\Models\User;
 use Database\Seeders\DemoProductSeeder;
 use Illuminate\Foundation\Inspiring;
@@ -79,3 +80,14 @@ Artisan::command('thriftlo:release-expired-payments', function () {
 })->purpose('Lepas booking COD yang tagihan QRIS biaya bookingnya sudah kedaluwarsa');
 
 Schedule::command('thriftlo:release-expired-payments')->everyMinute()->withoutOverlapping();
+
+// QRIS statis (PAYMENT_DRIVER=qris_static): pembayaran pending/ditolak yang lewat expires_at -> expired,
+// booking dilepas. Yang sudah paid atau buktinya menunggu verifikasi admin tidak disentuh.
+Artisan::command('thriftlo:qris-expire', function () {
+    $expired = QrisPayment::expireOverdue();
+    $this->info("{$expired} pembayaran QRIS statis kedaluwarsa.");
+
+    return 0;
+})->purpose('Tandai kedaluwarsa pembayaran QRIS statis yang lewat batas bayar dan lepas booking-nya');
+
+Schedule::command('thriftlo:qris-expire')->everyTenMinutes()->withoutOverlapping();

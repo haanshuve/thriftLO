@@ -152,6 +152,12 @@ class Booking extends Model
         return $this->hasOne(Review::class);
     }
 
+    // Hanya booking yang dibayar lewat PAYMENT_DRIVER=qris_static
+    public function qrisPayment()
+    {
+        return $this->hasOne(QrisPayment::class);
+    }
+
     public function isActive(): bool
     {
         return in_array($this->status_cod, self::ACTIVE_STATUSES, true);
@@ -311,6 +317,12 @@ class Booking extends Model
                 return false;
             }
 
+            // QRIS statis: pembeli sudah mengunggah bukti bayar, jadi admin yang memutuskan, bukan jam
+            $qris = QrisPayment::where('booking_id', $locked->id)->lockForUpdate()->first();
+            if ($qris?->status === QrisPayment::SUBMITTED) {
+                return false;
+            }
+
             $locked->forceFill([
                 'status_cod'     => 'Cancelled',
                 'cancelled_by'   => self::CANCELLED_BY_SYSTEM,
@@ -319,6 +331,10 @@ class Booking extends Model
                 'fee_status'     => null,
                 'payment_status' => $paymentStatus,
             ])->save();
+
+            if ($qris && in_array($qris->status, QrisPayment::UNPAID_STATUSES, true)) {
+                $qris->forceFill(['status' => $paymentStatus === 'expire' ? QrisPayment::EXPIRED : QrisPayment::FAILED])->save();
+            }
 
             $product = Product::whereKey($locked->product_id)->lockForUpdate()->first();
             if ($product?->status === 'Booked') {

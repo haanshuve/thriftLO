@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Booking;
+use App\Models\QrisPayment;
+use App\Models\User;
+use App\Notifications\QrisProofSubmitted;
+use App\Payments\QrisStaticGateway;
+use App\Support\Notify;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+
+// Sisi pembeli PAYMENT_DRIVER=qris_static: unggah bukti bayar, lihat bukti sendiri, gambar QR statis.
+class QrisPaymentController extends Controller
+{
+    public function uploadProof(Request $request, Booking $booking)
+    {
+        $payment = $booking->qrisPayment;
+        abort_unless($payment, 404);
+        Gate::authorize('uploadProof', $payment);
+
+        $maxKb = (int) config('payment.qris_static.proof_max_kb');
+        $request->validate([
+            'bukti' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png', 'max:' . $maxKb],
+        ], [
+            'bukti.required' => 'Pilih foto/tangkapan layar bukti bayar dulu.',
+            'bukti.image'    => 'Bukti bayar harus berupa gambar JPG atau PNG.',
+            'bukti.mimes'    => 'Bukti bayar harus berupa gambar JPG atau PNG.',
+            'bukti.max'      => 'Ukuran bukti bayar maksimal ' . intdiv($maxKb, 1024) . ' MB.',
+            'bukti.uploaded' => 'Bukti bayar gagal diunggah. Pastikan ukurannya maksimal ' . intdiv($maxKb, 1024) . ' MB.',
+        ]);
+
+        if (!$payment->submitProof($request->file('bukti'))) {
+            return redirect()->route('booking.pay', $booking)
+                ->with('error', 'Bukti bayar tidak bisa diunggah lagi: pembayaran ini sudah diverifikasi atau sudah lewat batas waktu.');
+        }
+
+        Notify::quietly(User::where('role', 'admin')->get(), new QrisProofSubmitted($payment));
+
+        return redirect()->route('booking.pay', $booking)
+            ->with('success', 'Bukti bayar terkirim. Admin akan memverifikasinya; kamu dapat email begitu disetujui.');
+    }
+
+    // Bukti bayar dari disk privat; hanya pembeli pemiliknya dan admin
+    public function proof(QrisPayment $qrisPayment)
+    {
+        Gate::authorize('view', $qrisPayment);
+
+        $disk = Storage::disk(config('payment.qris_static.proof_disk'));
+        abort_unless($qrisPayment->proof_path && $disk->exists($qrisPayment->proof_path), 404);
+
+        return $disk->response($qrisPayment->proof_path, null, [
+            'Cache-Control'          => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    // Gambar QR statis asli merchant (QRIS_MODE=static_unique)
+    public function staticImage(QrisPayment $qrisPayment)
+    {
+        Gate::authorize('view', $qrisPayment);
+
+        $path = QrisStaticGateway::staticImagePath();
+        abort_unless($path !== null && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['png', 'jpg', 'jpeg', 'webp'], true), 404);
+
+        return response()->file($path, [
+            'Cache-Control'          => 'private, max-age=300',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+}
