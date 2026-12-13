@@ -24,7 +24,7 @@
             </div>
 
             @if($qris)
-                <x-qris-pay-panel :payment="$qris" :upload-action="route('subscription.qrisProof', $payment)" :status-url="$statusUrl" />
+                <x-qris-pay-panel :payment="$qris" :upload-action="route('subscription.qrisProof', $payment)" />
             @else
                 <p class="text-sm text-slate-600 dark:text-slate-400">Pindai QRIS ini dengan e-wallet atau mobile banking.</p>
                 <div class="mx-auto w-56 h-56 p-2 bg-white border border-slate-200 dark:border-slate-700 rounded-xl [&>svg]:w-full [&>svg]:h-full" role="img" aria-label="Kode QRIS langganan {{ $total }}">

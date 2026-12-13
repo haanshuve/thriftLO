@@ -150,6 +150,8 @@
         @endif
     </header>
 
+    @include('partials.payment-success-banner', ['banners' => $paymentBanners])
+
     @if($fullHeight)
         <div class="flex-1 min-h-0 flex flex-col">{{ $slot }}</div>
     @else

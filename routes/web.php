@@ -120,6 +120,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
 Route::middleware('auth')->group(function () {
     Route::get('/pembayaran-qris/{qrisPayment}/bukti', [QrisPaymentController::class, 'proof'])->name('qris.proof');
     Route::get('/pembayaran-qris/{qrisPayment}/qr-statis', [QrisPaymentController::class, 'staticImage'])->name('qris.staticImage');
+    // Halaman bayar: status (poll, tanpa tulis DB) dan pindah halaman setelah lunas. Hanya pemilik (viewStatus).
+    Route::get('/pembayaran-qris/{qrisPayment}/status', [QrisPaymentController::class, 'status'])
+        ->middleware('throttle:payment-status')->name('qris.status');
+    Route::get('/pembayaran-qris/{qrisPayment}/berhasil', [QrisPaymentController::class, 'success'])->name('qris.success');
 });
 
 // Panel Admin (layout terpisah dari marketplace). Semua rute di sini khusus role admin.

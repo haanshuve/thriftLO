@@ -4,6 +4,7 @@ namespace App\View\Components;
 
 use App\Models\Category;
 use App\Models\Message;
+use App\Support\PaymentSuccess;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\Component;
 use Illuminate\View\View;
@@ -32,6 +33,12 @@ class MarketLayout extends Component
             'categoryMenu'   => $this->fullHeight ? [] : \App\Support\CategoryMenu::groups(),
             'activeKategori' => request('kategori', 'all'),
             'unreadCount'    => $user ? Message::where('receiver_id', $user->id)->where('is_read', false)->count() : 0,
+            // "Pembayaran berhasil": flash setelah pindah dari halaman bayar, ditambah pembayaran yang
+            // disetujui admin saat pemiliknya sudah pergi (tampil sekali, lalu notified_at diisi)
+            'paymentBanners' => [
+                ...(array) session(PaymentSuccess::FLASH_KEY, []),
+                ...($user ? PaymentSuccess::pullFor($user) : []),
+            ],
             // Menu utama per peran: penjual -> Toko Saya, admin -> Panel Admin, pembeli -> Tiket Saya
             'transaksiUrl'   => match ($user?->role) {
                 null      => route('login'),

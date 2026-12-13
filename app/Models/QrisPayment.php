@@ -71,6 +71,7 @@ class QrisPayment extends Model
             'expires_at'        => 'datetime',
             'proof_uploaded_at' => 'datetime',
             'reviewed_at'       => 'datetime',
+            'notified_at'       => 'datetime',
         ];
     }
 
@@ -185,6 +186,90 @@ class QrisPayment extends Model
             $this->isSubscription() => route('subscription.payment', $this->subscription_payment_id),
             default                 => route('booking.pay', $this->booking_id),
         };
+    }
+
+    /**
+     * Status untuk polling halaman bayar (GET /pembayaran-qris/{id}/status), tanpa menulis ke database:
+     * tagihan yang sudah lewat expires_at dilaporkan expired walau scheduler belum menandainya.
+     */
+    public function pollStatus(): string
+    {
+        return match (true) {
+            $this->status === self::PAID      => 'paid',
+            $this->status === self::SUBMITTED => 'menunggu_verifikasi',
+            in_array($this->status, self::UNPAID_STATUSES, true) && $this->expires_at->isPast() => 'expired',
+            $this->status === self::PENDING   => 'pending',
+            $this->status === self::REJECTED  => 'rejected',
+            default                           => 'expired', // expired, failed: tagihan sudah ditutup
+        };
+    }
+
+    // Pindah halaman setelah lunas: lewat route berhasil (flash + tandai sudah diberi tahu)
+    public function successUrl(): string
+    {
+        return route('qris.success', $this);
+    }
+
+    /**
+     * Halaman tujuan setelah lunas: langganan -> halaman langganan; booking/pesanan Kirim -> detail barangnya
+     * (atau Tiket Saya kalau barangnya sedang tidak bisa dibuka pembeli).
+     */
+    public function destinationUrl(): string
+    {
+        if ($this->isSubscription()) {
+            return route('subscription.show');
+        }
+
+        return $this->productUrlOr(route('bookings.index'));
+    }
+
+    // Tombol "Bayar ulang" (ditolak: tagihan yang sama masih bisa dibayar) / "Buat tagihan baru" (kedaluwarsa)
+    public function retryUrl(): string
+    {
+        if ($this->pollStatus() === 'rejected') {
+            return $this->payUrl();
+        }
+
+        return $this->isSubscription() ? route('subscription.show') : $this->productUrlOr(route('home'));
+    }
+
+    /**
+     * Isi banner "Pembayaran berhasil" (flash setelah pindah halaman, atau banner di halaman berikutnya).
+     *
+     * @return array{title: string, message: string, action_url: string, action_label: string}
+     */
+    public function successSummary(): array
+    {
+        $title = fn (?Model $payable) => '"' . ($payable?->product?->title ?? 'barang') . '"';
+
+        return ['title' => 'Pembayaran berhasil', ...match (true) {
+            $this->isSubscription() => [
+                'message'      => 'Langganan Unlimited aktif sampai '
+                    . ($this->user?->subscription_expires_at?->locale('id')->translatedFormat('j F Y, H:i') ?? '-') . ' WIB.',
+                'action_url'   => route('subscription.show'),
+                'action_label' => 'Lihat langganan',
+            ],
+            $this->isOrder() => [
+                'message'      => 'Pembayaran ' . $title($this->order) . ' sudah diterima. Dana ditahan thriftLO (escrow) sampai kamu konfirmasi barang diterima.',
+                'action_url'   => route('bookings.index'),
+                'action_label' => 'Lihat pesanan',
+            ],
+            default => [
+                'message'      => 'Biaya booking ' . $title($this->booking) . ' sudah diterima. Barangnya dikunci buat kamu; tunjukkan tiket QR saat ketemuan COD.',
+                'action_url'   => route('bookings.index'),
+                'action_label' => 'Lihat tiket QR',
+            ],
+        }];
+    }
+
+    // Detail barang yang dibooking/dibeli kalau masih bisa dibuka pembeli, selain itu $fallback
+    private function productUrlOr(string $fallback): string
+    {
+        $productId = $this->payable()?->product_id;
+
+        return $productId && Product::visibleInCatalog()->whereKey($productId)->exists()
+            ? route('product.show', $productId)
+            : $fallback;
     }
 
     public function reviewer()

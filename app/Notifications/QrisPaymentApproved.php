@@ -13,9 +13,20 @@ class QrisPaymentApproved extends Notification
     {
     }
 
+    // Email + catatan di tabel notifications (in-app), untuk pemilik yang sudah meninggalkan halaman bayar
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        return ['mail', 'database'];
+    }
+
+    public function toArray(object $notifiable): array
+    {
+        return [
+            'qris_payment_id' => $this->payment->id,
+            'jenis'           => $this->payment->typeLabel(),
+            'total'           => $this->payment->total_amount,
+            ...$this->payment->successSummary(),
+        ];
     }
 
     public function toMail(object $notifiable): MailMessage

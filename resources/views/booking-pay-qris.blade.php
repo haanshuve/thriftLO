@@ -1,7 +1,7 @@
 {{--
     Bayar biaya booking COD lewat QRIS statis merchant (PAYMENT_DRIVER=qris_static).
     Isi panel (QR, total, hitung mundur, unggah bukti, status) ada di <x-qris-pay-panel>, yang juga
-    dipakai halaman bayar langganan penjual. Halaman dimuat ulang begitu admin menyetujui atau
+    dipakai halaman bayar langganan penjual. Tanpa reload: panel menampilkan "Pembayaran berhasil" lalu pindah halaman begitu admin menyetujui, atau
     pembayaran kedaluwarsa.
 --}}
 <x-market-layout title="Bayar Biaya Booking">
@@ -19,7 +19,7 @@
                 <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{{ $booking->product->title }}</p>
             </div>
 
-            <x-qris-pay-panel :payment="$payment" :upload-action="route('booking.qrisProof', $booking)" :status-url="route('booking.payStatus', $booking)" />
+            <x-qris-pay-panel :payment="$payment" :upload-action="route('booking.qrisProof', $booking)" />
 
             <div class="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200 text-left" role="note">
                 Biaya booking tidak dapat dikembalikan dan menjadi milik platform. Barang tetap ditahan untukmu selama pembayaran berjalan. Token QR COD muncul di Tiket Saya setelah admin menyetujui pembayaran.

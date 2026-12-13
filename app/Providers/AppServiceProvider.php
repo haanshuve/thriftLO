@@ -43,5 +43,9 @@ class AppServiceProvider extends ServiceProvider
         // dihitung per pengguna per endpoint supaya beberapa tab/endpoint tidak saling menghabiskan kuota
         RateLimiter::for('chat-poll', fn (Request $request) => Limit::perMinute(60)
             ->by(($request->user()?->id ?? $request->ip()) . '|' . $request->route()?->getName()));
+
+        // Status pembayaran QRIS di halaman bayar (poll tiap 3 dtk = 20/menit), per pengguna
+        RateLimiter::for('payment-status', fn (Request $request) => Limit::perMinute(60)
+            ->by('qris-status|' . ($request->user()?->id ?? $request->ip())));
     }
 }

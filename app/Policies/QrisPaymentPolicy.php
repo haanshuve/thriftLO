@@ -13,6 +13,12 @@ class QrisPaymentPolicy
         return $this->owns($user, $payment) || $user->isAdmin();
     }
 
+    // Status polling halaman bayar dan pindah halaman setelah lunas: hanya pemilik tagihan (admin pun tidak)
+    public function viewStatus(User $user, QrisPayment $payment): bool
+    {
+        return $this->owns($user, $payment);
+    }
+
     public function uploadProof(User $user, QrisPayment $payment): bool
     {
         return $this->owns($user, $payment);

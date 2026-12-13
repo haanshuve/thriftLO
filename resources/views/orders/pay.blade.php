@@ -31,7 +31,7 @@
                 @endif
             </dl>
 
-            <x-qris-pay-panel :payment="$qris" :upload-action="route('order.qrisProof', $order)" :status-url="route('order.payStatus', $order)" />
+            <x-qris-pay-panel :payment="$qris" :upload-action="route('order.qrisProof', $order)" />
 
             <div class="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200 text-left" role="note">
                 Barang ditahan untukmu sampai batas bayar. Setelah admin memverifikasi pembayaran, dana ditahan thriftLO (escrow)

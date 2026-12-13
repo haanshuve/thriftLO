@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Notifications\QrisProofSubmitted;
 use App\Payments\QrisStaticGateway;
 use App\Support\Notify;
+use App\Support\PaymentSuccess;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -60,6 +62,41 @@ class QrisPaymentController extends Controller
 
         return redirect($payment->payUrl())
             ->with('success', 'Bukti bayar terkirim. Admin akan memverifikasinya; kamu dapat email begitu disetujui.');
+    }
+
+    /**
+     * Polling halaman bayar: status ringan, tanpa menulis ke database (kedaluwarsa dihitung dari expires_at;
+     * penandaannya tetap oleh scheduler thriftlo:qris-expire).
+     */
+    public function status(QrisPayment $qrisPayment): JsonResponse
+    {
+        Gate::authorize('viewStatus', $qrisPayment);
+
+        $status = $qrisPayment->pollStatus();
+
+        return response()->json([
+            'status'           => $status,
+            'alasan_tolak'     => $status === 'rejected' ? $qrisPayment->reject_reason : null,
+            'redirect_url'     => $status === 'paid' ? $qrisPayment->successUrl() : null,
+            // Tombol "Bayar ulang" (ditolak) / "Buat tagihan baru" (kedaluwarsa)
+            'tagihan_baru_url' => in_array($status, ['rejected', 'expired'], true) ? $qrisPayment->retryUrl() : null,
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    // Tujuan redirect_url: tandai sudah diberi tahu, pasang banner "Pembayaran berhasil", lalu ke halaman yang tepat
+    public function success(QrisPayment $qrisPayment)
+    {
+        Gate::authorize('viewStatus', $qrisPayment);
+
+        if ($qrisPayment->status !== QrisPayment::PAID) {
+            return redirect($qrisPayment->payUrl());
+        }
+
+        $qrisPayment->load(['booking.product', 'order.product', 'user']);
+        PaymentSuccess::markNotified($qrisPayment);
+
+        return redirect($qrisPayment->destinationUrl())
+            ->with(PaymentSuccess::FLASH_KEY, [$qrisPayment->successSummary()]);
     }
 
     // Bukti bayar dari disk privat; hanya pembeli pemiliknya dan admin
