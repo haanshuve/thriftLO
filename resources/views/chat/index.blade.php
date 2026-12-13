@@ -8,11 +8,6 @@
             'admin'   => 'Admin thriftLO',
             default   => 'Pembeli',
         };
-        $shortTime = function ($date) {
-            if ($date->isToday()) return $date->format('H:i');
-            if ($date->isYesterday()) return 'Kemarin';
-            return $date->format('d/m/y');
-        };
         $dayLabel = function ($date) {
             if ($date->isToday()) return 'Hari ini';
             if ($date->isYesterday()) return 'Kemarin';
@@ -21,64 +16,38 @@
         $imgSrc = fn ($p) => filter_var($p->image_url ?? $p->image_path, FILTER_VALIDATE_URL)
             ? ($p->image_url ?? $p->image_path)
             : asset('storage/' . ($p->image_url ?? $p->image_path));
+
+        // Titik awal polling ruang percakapan (resources/js/chat-room.js)
+        $roomConfig = $activeContact ? [
+            'pollUrl'       => route('chat.messages', $conversationKey),
+            'sendUrl'       => route('chat.send'),
+            'receiverId'    => $activeContact->id,
+            'productId'     => $selectedProduct?->id,
+            'lastId'        => (int) ($messages->last()?->id ?? 0),
+            'lastDay'       => $messages->last()?->created_at->toDateString(),
+            'lastProductId' => $messages->pluck('product_id')->filter()->last(),
+            'hasMessages'   => $messages->isNotEmpty(),
+        ] : null;
     @endphp
 
     <main class="flex-1 min-h-0 w-full max-w-6xl mx-auto sm:px-6 sm:py-4 flex">
         <div class="flex-1 min-h-0 flex bg-white dark:bg-slate-900 sm:border sm:border-slate-200 dark:sm:border-slate-700 sm:rounded-xl overflow-hidden">
 
-            <!-- Daftar percakapan -->
+            <!-- Daftar percakapan: diperbarui otomatis tiap 10 detik (GET /chat/conversations) -->
             <aside class="{{ $activeContact ? 'hidden md:flex' : 'flex' }} w-full md:w-80 lg:w-96 shrink-0 flex-col min-h-0 md:border-r border-slate-200 dark:border-slate-700" aria-label="Daftar percakapan">
                 <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700">
                     <h1 class="text-lg font-bold text-slate-900 dark:text-slate-100">Chat</h1>
                 </div>
 
-                <ul class="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-                    @forelse($conversations as $conv)
-                        @php
-                            $partner = $conv['partner'];
-                            $last = $conv['last'];
-                            $isActive = $activeContact && $activeContact->id === $partner->id;
-                        @endphp
-                        <li>
-                            <a href="{{ route('chat.index', ['user_id' => $partner->id]) }}"
-                               class="flex items-center gap-3 px-4 py-3 transition {{ $isActive ? 'bg-emerald-50 dark:bg-emerald-950/40' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50' }}"
-                               @if($isActive) aria-current="page" @endif>
-                                <x-avatar :user="$partner" :name="$displayName($partner)" size="lg" :tone="$partner->role === 'penjual' ? 'solid' : 'soft'" />
-                                <span class="flex-1 min-w-0">
-                                    <span class="flex items-baseline justify-between gap-2">
-                                        <span class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{{ $displayName($partner) }}</span>
-                                        @if($last)
-                                            <span class="shrink-0 text-[11px] {{ $conv['unread'] ? 'text-emerald-700 dark:text-emerald-300 font-semibold' : 'text-slate-400' }}">{{ $shortTime($last->created_at) }}</span>
-                                        @endif
-                                    </span>
-                                    <span class="flex items-center justify-between gap-2 mt-0.5">
-                                        <span class="text-xs truncate {{ $conv['unread'] ? 'text-slate-800 dark:text-slate-200 font-medium' : 'text-slate-500 dark:text-slate-400' }}">
-                                            @if($last)
-                                                {{ (int) $last->sender_id === $me ? 'Kamu: ' : '' }}{{ \App\Support\ContactInfo::mask($last->message) }}
-                                            @else
-                                                <span class="italic">Percakapan baru</span>
-                                            @endif
-                                        </span>
-                                        @if($conv['unread'] > 0)
-                                            <span class="shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center" aria-label="{{ $conv['unread'] }} pesan belum dibaca">{{ $conv['unread'] }}</span>
-                                        @endif
-                                    </span>
-                                </span>
-                            </a>
-                        </li>
-                    @empty
-                        <li class="px-6 py-14 text-center">
-                            <p class="text-4xl mb-2" aria-hidden="true">💬</p>
-                            <p class="font-bold text-slate-800 dark:text-slate-200">Belum ada percakapan</p>
-                            <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Tekan tombol chat di kartu barang untuk bertanya atau menawar ke penjual.</p>
-                            <a href="{{ route('home') }}" class="inline-block mt-4 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold">Lihat katalog</a>
-                        </li>
-                    @endforelse
+                <ul class="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800"
+                    x-data="chatList(@js(route('chat.conversations', array_filter(['active' => $activeContact?->id]))))">
+                    @include('chat.partials.conversation-items')
                 </ul>
             </aside>
 
             <!-- Ruang percakapan -->
-            <section class="{{ $activeContact ? 'flex' : 'hidden md:flex' }} flex-1 min-w-0 min-h-0 flex-col">
+            <section class="{{ $activeContact ? 'flex' : 'hidden md:flex' }} relative flex-1 min-w-0 min-h-0 flex-col"
+                     @if($roomConfig) x-data="chatRoom(@js($roomConfig))" @endif>
                 @if($activeContact)
                     <!-- Kepala percakapan -->
                     <div class="flex items-center gap-3 px-3 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-700">
@@ -110,10 +79,10 @@
                         </div>
                     @endif
 
-                    <!-- Riwayat pesan -->
-                    <div id="chatScroll" class="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-4 space-y-2 bg-slate-50/60 dark:bg-slate-800/60" aria-live="polite">
+                    <!-- Riwayat pesan: yang sudah ada dirender server, pesan baru ditambahkan Alpine (items) -->
+                    <div id="chatScroll" x-ref="scroll" @scroll.passive="onScroll()" class="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-4 space-y-2 bg-slate-50/60 dark:bg-slate-800/60" aria-live="polite">
                         @php $prevDay = null; $prevProductId = null; @endphp
-                        @forelse($messages as $m)
+                        @foreach($messages as $m)
                             @php
                                 $mine = (int) $m->sender_id === $me;
                                 $day = $m->created_at->toDateString();
@@ -139,22 +108,64 @@
                                     <p class="mt-0.5 text-[10px] text-right {{ $mine ? 'text-emerald-100' : 'text-slate-400' }}">
                                         {{ $m->created_at->format('H:i') }}
                                         @if($mine)
-                                            <span aria-label="{{ $m->is_read ? 'Sudah dibaca' : 'Terkirim' }}">{{ $m->is_read ? '✓✓' : '✓' }}</span>
+                                            {{-- data-receipt-id: centang jadi dua saat polling melaporkan pesan ini sudah dibaca --}}
+                                            <span data-receipt-id="{{ $m->id }}" aria-label="{{ $m->is_read ? 'Sudah dibaca' : 'Terkirim' }}">{{ $m->is_read ? '✓✓' : '✓' }}</span>
                                         @endif
                                     </p>
                                 </div>
                             </div>
-                        @empty
-                            <div class="h-full flex flex-col items-center justify-center text-center px-6">
-                                <p class="text-4xl mb-2" aria-hidden="true">👋</p>
-                                <p class="font-semibold text-slate-800 dark:text-slate-200">Mulai percakapan dengan {{ $displayName($activeContact) }}</p>
-                                <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Tanyakan kondisi barang, atau atur lokasi dan waktu COD.</p>
+                        @endforeach
+
+                        <!-- Pesan baru dari polling dan pesan yang sedang dikirim (optimistic); kunci = id pesan / client id -->
+                        <template x-for="item in items" :key="item.key">
+                            <div class="space-y-2">
+                                <div x-show="item.showDay" class="flex justify-center py-2">
+                                    <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-full px-3 py-0.5" x-text="item.dayLabel"></span>
+                                </div>
+                                <div x-show="item.showProduct" class="flex" :class="item.mine ? 'justify-end' : 'justify-start'">
+                                    <span class="text-[11px] text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md px-2 py-0.5 max-w-[75%] truncate" x-text="'📦 ' + item.product"></span>
+                                </div>
+                                <div class="flex" :class="item.mine ? 'justify-end' : 'justify-start'">
+                                    <div class="max-w-[80%] sm:max-w-md rounded-2xl px-3.5 py-2 text-sm leading-relaxed shadow-sm"
+                                         :class="!item.mine
+                                             ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-bl-md'
+                                             : (item.status === 'failed'
+                                                 ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200 border border-rose-300 dark:border-rose-800 rounded-br-md'
+                                                 : 'bg-emerald-700 text-white rounded-br-md' + (item.status === 'sending' ? ' opacity-70' : ''))">
+                                        <p class="whitespace-pre-line break-words" x-text="item.text"></p>
+                                        <p class="mt-0.5 text-[10px] text-right" :class="item.mine && item.status !== 'failed' ? 'text-emerald-100' : 'text-slate-400'">
+                                            <span x-text="item.time"></span>
+                                            <span x-show="item.mine && item.status === 'sent'" x-text="item.read ? '✓✓' : '✓'" :aria-label="item.read ? 'Sudah dibaca' : 'Terkirim'"></span>
+                                            <span x-show="item.status === 'sending'" aria-label="Mengirim">🕓</span>
+                                        </p>
+                                    </div>
+                                </div>
+                                <div x-show="item.status === 'failed'" class="flex justify-end">
+                                    <p class="flex flex-wrap items-center justify-end gap-x-2 text-[11px] text-rose-700 dark:text-rose-300 max-w-[80%] text-right" role="alert">
+                                        <span x-text="item.error"></span>
+                                        <button type="button" x-show="item.retryable" @click="deliver(item)" class="font-semibold underline">Coba lagi</button>
+                                        <button type="button" @click="discard(item)" class="font-semibold underline">Hapus</button>
+                                    </p>
+                                </div>
                             </div>
-                        @endforelse
+                        </template>
+
+                        <div x-show="!hasMessages" @if($messages->isNotEmpty()) style="display: none" @endif class="h-full flex flex-col items-center justify-center text-center px-6">
+                            <p class="text-4xl mb-2" aria-hidden="true">👋</p>
+                            <p class="font-semibold text-slate-800 dark:text-slate-200">Mulai percakapan dengan {{ $displayName($activeContact) }}</p>
+                            <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Tanyakan kondisi barang, atau atur lokasi dan waktu COD.</p>
+                        </div>
                     </div>
 
-                    <!-- Kirim pesan -->
-                    <form action="{{ route('chat.send') }}" method="POST" class="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 sm:px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                    <!-- Muncul saat ada pesan masuk sementara pengguna sedang membaca pesan lama di atas -->
+                    <button type="button" x-show="newCount > 0" style="display: none" @click="scrollToBottom()"
+                            class="absolute left-1/2 -translate-x-1/2 bottom-36 z-10 inline-flex items-center gap-1.5 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-3.5 py-2 shadow-lg">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+                        Pesan baru <span x-text="newCount > 1 ? '(' + newCount + ')' : ''"></span>
+                    </button>
+
+                    <!-- Kirim pesan: lewat fetch tanpa reload; tanpa JavaScript tetap terkirim lewat form biasa -->
+                    <form action="{{ route('chat.send') }}" method="POST" @submit.prevent="send()" class="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 sm:px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                         @csrf
                         <input type="hidden" name="receiver_id" value="{{ $activeContact->id }}">
                         @if($selectedProduct)
@@ -178,7 +189,7 @@
 
                         <div class="flex items-end gap-2">
                             <label for="messageInput" class="sr-only">Tulis pesan</label>
-                            <input type="text" id="messageInput" name="message" value="{{ old('message') }}" required maxlength="1000" autocomplete="off" placeholder="Tulis pesan..."
+                            <input type="text" id="messageInput" x-ref="input" name="message" value="{{ old('message') }}" required maxlength="1000" autocomplete="off" placeholder="Tulis pesan..."
                                    class="flex-1 min-w-0 bg-slate-100 dark:bg-slate-800 border-transparent rounded-full px-4 py-2.5 text-sm focus:bg-white dark:focus:bg-slate-900 focus:border-emerald-500 focus:ring-emerald-500">
                             <button type="submit" class="shrink-0 w-11 h-11 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center" aria-label="Kirim pesan">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
@@ -198,7 +209,7 @@
 
     @if($activeContact)
         <script>
-            // Mulai dari pesan terbaru
+            // Mulai dari pesan terbaru (sebelum Alpine siap; Alpine juga menggulir saat init)
             const chatScroll = document.getElementById('chatScroll');
             chatScroll.scrollTop = chatScroll.scrollHeight;
 

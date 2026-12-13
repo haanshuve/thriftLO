@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @auth
+        {{-- Lencana chat diperbarui tiap 15 dtk (resources/js/chat.js, registerChatUnread) --}}
+        <meta name="chat-unread-url" content="{{ route('chat.unreadCount') }}" data-count="{{ $unreadCount }}">
+    @endauth
     <title>{{ $title ? $title . ' - thriftLO' : 'thriftLO - Smart Preloved & Thrifting Hub Batam' }}</title>
     @include('partials.theme-init')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -69,11 +73,13 @@
             <nav class="flex items-center gap-0.5 sm:gap-2 shrink-0 text-sm font-semibold" aria-label="Menu utama">
                 <x-theme-toggle />
 
-                <a href="{{ route('chat.index') }}" class="relative p-1.5 sm:p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-emerald-700 dark:hover:text-emerald-300" aria-label="Chat{{ $unreadCount ? ", $unreadCount pesan belum dibaca" : '' }}">
+                <a href="{{ route('chat.index') }}" class="relative p-1.5 sm:p-2 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-emerald-700 dark:hover:text-emerald-300" aria-label="Chat{{ $unreadCount ? ", $unreadCount pesan belum dibaca" : '' }}"
+                   @auth x-data :aria-label="'Chat' + ($store.chatUnread.count ? ', ' + $store.chatUnread.count + ' pesan belum dibaca' : '')" @endauth>
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg>
-                    @if($unreadCount > 0)
-                        <span class="absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">{{ $unreadCount > 99 ? '99+' : $unreadCount }}</span>
-                    @endif
+                    @auth
+                        <span x-show="$store.chatUnread.count > 0" x-text="$store.chatUnread.label()" @if($unreadCount === 0) style="display: none" @endif
+                              class="absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">{{ $unreadCount > 0 ? ($unreadCount > 99 ? '99+' : $unreadCount) : '' }}</span>
+                    @endauth
                 </a>
 
                 @auth
@@ -164,9 +170,10 @@
             </a>
             <a href="{{ route('chat.index') }}" class="relative flex flex-col items-center gap-0.5 py-2 {{ request()->routeIs('chat.*') ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400' }}">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg>
-                @if($unreadCount > 0)
-                    <span class="absolute top-1 left-1/2 ml-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">{{ $unreadCount > 99 ? '99+' : $unreadCount }}</span>
-                @endif
+                @auth
+                    <span x-data x-show="$store.chatUnread.count > 0" x-text="$store.chatUnread.label()" @if($unreadCount === 0) style="display: none" @endif
+                          class="absolute top-1 left-1/2 ml-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">{{ $unreadCount > 0 ? ($unreadCount > 99 ? '99+' : $unreadCount) : '' }}</span>
+                @endauth
                 Chat
             </a>
             <a href="{{ $transaksiUrl }}" class="flex flex-col items-center gap-0.5 py-2 {{ $onTransaksi ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400' }}">

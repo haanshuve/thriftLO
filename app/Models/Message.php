@@ -15,6 +15,7 @@ class Message extends Model
         'product_id',
         'message',
         'is_read',
+        'client_id',
     ];
 
     public function sender()

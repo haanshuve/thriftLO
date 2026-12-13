@@ -2,10 +2,15 @@ import './bootstrap';
 
 import Alpine from 'alpinejs';
 import megaMenu from './mega-menu';
+import { chatList, chatRoom, registerChatUnread } from './chat';
 
 window.Alpine = Alpine;
 
 Alpine.data('megaMenu', megaMenu);
+// Chat real-time lewat polling ringan (tanpa WebSocket)
+Alpine.data('chatRoom', chatRoom);
+Alpine.data('chatList', chatList);
+registerChatUnread(Alpine);
 
 Alpine.start();
 

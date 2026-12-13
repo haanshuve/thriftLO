@@ -93,6 +93,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Chat: tanya kondisi barang & koordinasi COD (harga fixed, tanpa nego)
     Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
     Route::post('/chat/send', [ChatController::class, 'store'])->name('chat.send');
+    // Polling ringan (tanpa WebSocket): pesan baru, lencana belum dibaca, daftar percakapan
+    Route::middleware('throttle:chat-poll')->group(function () {
+        Route::get('/chat/unread-count', [ChatController::class, 'unreadCount'])->name('chat.unreadCount');
+        Route::get('/chat/conversations', [ChatController::class, 'conversations'])->name('chat.conversations');
+        Route::get('/chat/{conversation}/messages', [ChatController::class, 'messages'])->name('chat.messages');
+    });
 
     // Fitur One to Buy / Request Barang
     Route::get('/requests', [RequestController::class, 'index'])->name('requests.index');
