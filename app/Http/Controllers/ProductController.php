@@ -341,7 +341,10 @@ class ProductController extends Controller
             && !Product::visibleInCatalog()->whereKey($product->id)->exists();
         // Produk yang diturunkan admin juga hanya bisa dilihat pemiliknya (dan admin)
         $canSeeHidden = $isOwner || Auth::user()?->role === 'admin';
-        abort_if(($isHidden || $product->isTakenDown()) && !$canSeeHidden, 404);
+        // Penjual yang verifikasinya dicabut/akunnya dinonaktifkan: semua barangnya (termasuk yang
+        // sudah terjual) tidak bisa dibuka pembeli lewat URL langsung
+        $sellerSuspended = !$product->user->isEligibleSeller();
+        abort_if(($isHidden || $sellerSuspended || $product->isTakenDown()) && !$canSeeHidden, 404);
 
         // Ulasan pembeli untuk penjual ini (dari semua transaksinya yang selesai, bukan hanya barang ini)
         $seller = $product->user;
@@ -365,6 +368,11 @@ class ProductController extends Controller
     public function update(Request $request, $id)
     {
         $product = Product::where('id', $id)->where('user_id', Auth::id())->firstOrFail();
+
+        // Sama seperti menayangkan barang baru: hanya penjual terverifikasi yang boleh mengubah barangnya
+        if (!Auth::user()->isEligibleSeller()) {
+            return redirect()->route('dashboard')->with('error', 'Barang tidak bisa diubah karena verifikasi penjualmu sedang tidak aktif. Barangmu disembunyikan dari katalog sampai admin memulihkan verifikasimu.');
+        }
 
         // Video boleh dikosongkan saat edit: video lama dipertahankan, produk lama tanpa video tetap bisa diedit
         $this->validateProduct($request, isNew: false, currentBrandId: $product->brand_id);

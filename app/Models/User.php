@@ -95,6 +95,18 @@ class User extends Authenticatable
         return $this->deactivated_at !== null;
     }
 
+    // Penjual yang boleh berjualan: lolos KYC dan akunnya tidak dinonaktifkan admin.
+    // Barangnya hanya tayang selama syarat ini terpenuhi (Product::scopeVisibleInCatalog).
+    public function isEligibleSeller(): bool
+    {
+        return $this->seller_status === 'verified' && !$this->isDeactivated();
+    }
+
+    public function scopeEligibleSeller(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->where('seller_status', 'verified')->whereNull('deactivated_at');
+    }
+
     public function products()
     {
         return $this->hasMany(Product::class);

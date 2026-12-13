@@ -159,12 +159,14 @@ class Product extends Model
      * Produk yang tampil di katalog: semua produk aktif penjual berlangganan, atau
      * hanya N produk aktif pertama (urut upload) milik penjual tanpa langganan.
      * Sisanya disembunyikan, bukan dihapus, dan tampil lagi begitu penjual berlangganan.
+     * Barang penjual yang verifikasinya dicabut atau akunnya dinonaktifkan ikut disembunyikan,
+     * dan tampil lagi begitu penjualnya dipulihkan.
      */
     public function scopeVisibleInCatalog(Builder $query): Builder
     {
         $limit = (int) config('thriftlo.subscription.free_product_limit');
 
-        return $query->active()->where(function (Builder $q) use ($limit) {
+        return $query->active()->whereHas('user', fn (Builder $u) => $u->eligibleSeller())->where(function (Builder $q) use ($limit) {
             $q->whereHas('user', fn (Builder $u) => $u->where('subscription_expires_at', '>', now()))
                 ->orWhereRaw(
                     '(select count(*) from products as earlier where earlier.user_id = products.user_id and earlier.status in (?, ?) and earlier.taken_down_at is null and earlier.id < products.id) < ?',
