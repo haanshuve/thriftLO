@@ -47,7 +47,7 @@ class RequestController extends Controller
             'deskripsi.required'       => 'Jelaskan kriteria barang yang kamu cari.',
         ]);
 
-        ProductRequest::create([
+        $productRequest = ProductRequest::create([
             'user_id'         => Auth::id(),
             'nama_barang'     => $request->nama_barang,
             'kategori'        => $request->kategori,
@@ -56,6 +56,9 @@ class RequestController extends Controller
             'deskripsi'       => $request->deskripsi,
             'status'          => 'Open',
         ]);
+
+        // Penjual yang sedang menjual barang di kategori ini diberi tahu (maks. 20, tanpa duplikat)
+        $productRequest->notifyMatchingSellers();
 
         return redirect()->route('requests.index', ['tab' => 'saya'])
             ->with('success', 'Request barang berhasil diposting! Penjual di Batam akan segera melihatnya.');

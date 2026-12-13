@@ -47,7 +47,7 @@
                     $fulfilled = $req->status === 'Fulfilled';
                     $cat = $categories[$req->kategori] ?? null;
                 @endphp
-                <article class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 flex flex-col {{ $fulfilled ? 'opacity-70' : '' }}">
+                <article id="request-{{ $req->id }}" class="scroll-mt-24 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 flex flex-col {{ $fulfilled ? 'opacity-70' : '' }}">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900 px-2 py-0.5 rounded-full">
                             {{ $cat ? $cat['icon'] . ' ' . $cat['label'] : $req->kategori }}
